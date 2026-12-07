@@ -8,3 +8,6 @@ imports/
 exports/
 *.log
 charts-preview.jpg
+build/
+dist/
+*.egg-info/

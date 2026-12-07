@@ -220,7 +220,8 @@ class ApiTests(unittest.TestCase):
     def test_library_file_is_private_and_newer_schema_is_refused(self):
         store = LibraryStore(self.data_dir.name)
         self.addCleanup(store.close)
-        self.assertEqual(os.stat(store.path).st_mode & 0o777, 0o600)
+        if os.name == "posix":
+            self.assertEqual(os.stat(store.path).st_mode & 0o777, 0o600)
         store.db.execute("PRAGMA user_version=99")
         with self.assertRaises(RuntimeError):
             LibraryStore(self.data_dir.name)

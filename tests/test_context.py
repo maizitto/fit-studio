@@ -193,6 +193,7 @@ class McpStdio(unittest.IsolatedAsyncioTestCase):
             await session.initialize()
             tools = {tool.name for tool in (await session.list_tools()).tools}
             self.assertEqual(tools, {"list_workouts", "get_workout", "get_training_context", "get_proposal", "propose_change",
+                                     "get_plan_adherence", "get_weekly_summary", "get_splits",
                                      "get_comparable_workouts", "list_diary_questions"})
 
             async def call(name, **arguments):
@@ -218,6 +219,15 @@ class McpStdio(unittest.IsolatedAsyncioTestCase):
         context = TrainingContext(store)
         self.assertEqual(context.current("plan")["version"], 1)
         self.assertTrue(context.proposal(proposal["id"])["author"].startswith("assistant via MCP"))
+        # Each call is recorded for the dashboard: tool and arguments, not results.
+        activity = store.activity()
+        self.assertEqual([item["tool"] for item in activity["items"]][::-1],
+                         ["list_workouts", "get_workout", "get_training_context", "propose_change", "propose_change"])
+        self.assertIn("sport=running", activity["items"][-1]["summary"])
+        self.assertIn("content=", activity["items"][0]["summary"])
+        self.assertNotIn("Tempo 3", json.dumps(activity))
+        self.assertEqual(activity["last_seen"], activity["items"][0]["at"])
+        self.assertNotIn("unknown client", activity["clients"])
 
     async def test_read_only_mode_has_no_write_tool(self):
         from fit_studio.mcp_server import build_server

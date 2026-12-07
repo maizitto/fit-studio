@@ -3,13 +3,17 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sys
+import tempfile
+from datetime import date, datetime
 from pathlib import Path
 from urllib.parse import quote, urlparse
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -19,19 +23,31 @@ from .diary import Diary
 from .demo import demo_workouts, seed_demo_context
 from .exports import build_export
 from .importers import ImportProblem, parse_upload
-from .store import MAX_WORKOUTS, LibraryFull, LibraryStore, default_data_dir
+from .pack import build_pack, to_markdown
+from .splits import SplitProblem, custom_splits
+from .store import MAX_WORKOUTS, BackupProblem, LibraryFull, LibraryStore, default_data_dir
+from .training import Training
+from .watcher import FolderWatcher
+from .zones import MAX_MAX_HR, MIN_MAX_HR, ZONE_BOUNDS_PCT, check_max_hr, time_in_zones
 
-ROOT = Path(__file__).resolve().parent.parent
-STATIC = ROOT / "static"
+PACKAGE = Path(__file__).resolve().parent
+STATIC = PACKAGE / "static"
+RUN_SCRIPT = PACKAGE.parent / "run.py"  # present in a downloaded copy, absent when installed
+IN_CHECKOUT = RUN_SCRIPT.is_file() and (PACKAGE.parent / "pyproject.toml").is_file()
 MAX_FILE_BYTES = 32 * 1024 * 1024
+MAX_BACKUP_BYTES = 2 * 1024 * 1024 * 1024
 MAX_JSON_BYTES = 1024 * 1024
 LOCAL_HOSTS = ["127.0.0.1", "localhost", "[::1]"]
 
 
-def create_app(data_dir: Path | str | None = None) -> FastAPI:
+def create_app(data_dir: Path | str | None = None, watch: Path | str | None = None) -> FastAPI:
     app = FastAPI(title="FIT Studio", docs_url=None, redoc_url=None, openapi_url=None)
     store = LibraryStore(data_dir)
     app.state.store = store
+    app.state.watcher = None
+    if watch:
+        app.state.watcher = FolderWatcher(store, watch)
+        app.state.watcher.start()
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOCAL_HOSTS)
 
     @app.middleware("http")
@@ -59,12 +75,13 @@ def create_app(data_dir: Path | str | None = None) -> FastAPI:
 
     @app.get("/api/status")
     def status():
-        args = [str(ROOT / "run.py"), "--mcp"]
+        args = [str(RUN_SCRIPT), "--mcp"] if IN_CHECKOUT else ["-m", "fit_studio", "--mcp"]
         if store.data_dir != default_data_dir():
             args += ["--data-dir", str(store.data_dir)]
         return {"name": "FIT Studio", "version": __version__, "storage": "sqlite",
                 "network": "loopback", "library": store.stats(), "data_dir": str(store.data_dir),
-                "mcp": {"command": sys.executable, "args": args}}
+                "mcp": {"command": sys.executable, "args": args},
+                "watch": app.state.watcher.state if app.state.watcher else None}
 
     @app.get("/api/workouts")
     def workouts():
@@ -77,6 +94,42 @@ def create_app(data_dir: Path | str | None = None) -> FastAPI:
             raise HTTPException(404, "Workout not found.")
         # Full decoded sources are available only through the explicit detailed export.
         return {k: v for k, v in item.items() if k != "source_data"}
+
+    @app.get("/api/workouts/{workout_id}/splits")
+    def splits(workout_id: str, every_m: float | None = None, every_s: float | None = None):
+        item = store.get(workout_id)
+        if item is None:
+            raise HTTPException(404, "Workout not found.")
+        try:
+            return custom_splits(item, every_m=every_m, every_s=every_s)
+        except SplitProblem as error:
+            raise HTTPException(422, str(error)) from None
+
+    @app.get("/api/workouts/{workout_id}/zones")
+    def zones(workout_id: str):
+        item = store.get(workout_id)
+        if item is None:
+            raise HTTPException(404, "Workout not found.")
+        max_hr = store.setting("max_hr")
+        if max_hr is None:
+            return {"max_hr": None, "zones": None, "reason": "no_max_hr"}
+        result = time_in_zones(item, max_hr)
+        return result or {"max_hr": max_hr, "zones": None, "reason": "no_hr_samples"}
+
+    @app.get("/api/settings")
+    def get_settings():
+        return {"max_hr": store.setting("max_hr"), "highest_recorded_hr": store.highest_heart_rate(MIN_MAX_HR, MAX_MAX_HR),
+                "zone_bounds_pct": ZONE_BOUNDS_PCT}
+
+    @app.put("/api/settings")
+    async def put_settings(request: Request):
+        body = await json_body(request)
+        if "max_hr" in body:
+            try:
+                store.set_setting("max_hr", check_max_hr(body["max_hr"]))
+            except ValueError as error:
+                raise HTTPException(422, str(error)) from None
+        return get_settings()
 
     @app.get("/api/workouts/{workout_id}/source")
     def original(workout_id: str):
@@ -184,6 +237,10 @@ def create_app(data_dir: Path | str | None = None) -> FastAPI:
             raise HTTPException(400, "Invalid JSON body.")
         return body
 
+    @app.get("/api/assistant/activity")
+    def assistant_activity(limit: int = 20):
+        return store.activity(limit)
+
     @app.get("/api/context")
     def get_context():
         return context.snapshot()
@@ -191,6 +248,11 @@ def create_app(data_dir: Path | str | None = None) -> FastAPI:
     @app.get("/api/context/{target}/history")
     def context_history(target: str, limit: int = 20):
         return {"revisions": context.history(target, limit)}
+
+    @app.post("/api/context/{target}/restore")
+    async def restore_context(target: str, request: Request):
+        body = await json_body(request)
+        return await run_in_threadpool(context.restore, target, body.get("version"), body.get("base_version"))
 
     @app.put("/api/context/{target}")
     async def save_context(target: str, request: Request):
@@ -214,11 +276,74 @@ def create_app(data_dir: Path | str | None = None) -> FastAPI:
         note = body.get("note", "")
         if not isinstance(note, str):
             raise HTTPException(400, "The note must be text.")
-        return await run_in_threadpool(context.decide, proposal_id, body["approve"], note)
+        accepted = body.get("accepted")
+        if accepted is not None and (not isinstance(accepted, list) or len(accepted) > 400):
+            raise HTTPException(400, "accepted must be a list of change numbers.")
+        return await run_in_threadpool(context.decide, proposal_id, body["approve"], note, accepted)
+
+    # -- Plan versus actual, weekly totals ------------------------------------
+
+    training = Training(store, context)
+    app.state.training = training
+
+    @app.get("/api/plan/adherence")
+    def adherence():
+        return training.adherence()
+
+    @app.get("/api/summary/weekly")
+    def weekly(weeks: int = 8):
+        return training.weekly(weeks)
+
+    # -- Backup and restore -------------------------------------------------------
+
+    @app.get("/api/backup")
+    def backup():
+        handle, name = tempfile.mkstemp(prefix=".backup-", suffix=".sqlite3", dir=store.data_dir)
+        os.close(handle)
+        os.unlink(name)
+        try:
+            store.backup_to(name)
+        except Exception:
+            Path(name).unlink(missing_ok=True)
+            raise
+        return FileResponse(name, media_type="application/vnd.sqlite3",
+                            filename=f"fit-studio-backup-{date.today().isoformat()}.sqlite3",
+                            background=BackgroundTask(os.unlink, name))
+
+    @app.post("/api/restore")
+    async def restore(request: Request):
+        handle, name = tempfile.mkstemp(prefix=".restore-", suffix=".sqlite3", dir=store.data_dir)
+        try:
+            size = 0
+            with os.fdopen(handle, "wb") as upload:
+                async for chunk in request.stream():
+                    size += len(chunk)
+                    if size > MAX_BACKUP_BYTES:
+                        raise HTTPException(413, "The backup is larger than 2 GB.")
+                    upload.write(chunk)
+            if not size:
+                raise HTTPException(400, "The file is empty.")
+            try:
+                return await run_in_threadpool(store.restore, name)
+            except BackupProblem as error:
+                raise HTTPException(422, str(error)) from None
+        finally:
+            Path(name).unlink(missing_ok=True)
 
     # -- Diary and comparable sessions --------------------------------------
 
     diary = Diary(store)
+
+    @app.get("/api/context-pack")
+    def context_pack(format: str = "md", weeks: int = 8, lang: str = "en", download: bool = False):
+        if format not in {"md", "json"} or lang not in {"en", "it"}:
+            raise HTTPException(400, "Invalid export options.")
+        pack = build_pack(store, context, training, diary, weeks)
+        stamp = datetime.now().strftime("%Y-%m-%d")
+        headers = {"Content-Disposition": f'attachment; filename="fit-studio-context-{stamp}.{format}"'} if download else {}
+        if format == "json":
+            return JSONResponse(pack, headers=headers)
+        return PlainTextResponse(to_markdown(pack, lang), media_type="text/markdown; charset=utf-8", headers=headers)
 
     @app.get("/api/workouts/{workout_id}/comparable")
     def comparable(workout_id: str):

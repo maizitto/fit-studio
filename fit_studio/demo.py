@@ -1,10 +1,30 @@
 """Synthetic examples. No personal workouts are distributed with the app."""
 import math
+from datetime import date, datetime, timedelta
 
 from .importers import LAP_FIELDS, SWIM_FIELDS, SAMPLE_FIELDS, finish
 
 
-def demo_workouts():
+# The example data is written as if this were the current week (a Monday). It is moved by
+# whole weeks, so the finished block is always last week, Monday to Sunday, whenever the
+# example is loaded, and weekdays stay the same.
+REFERENCE_WEEK = date(2026, 11, 9)
+
+
+def _shift_days(today=None) -> int:
+    today = today or date.today()
+    return (today - timedelta(days=today.weekday()) - REFERENCE_WEEK).days
+
+
+def _shift(value: str, days: int) -> str:
+    if "T" in value:
+        moved = datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ") + timedelta(days=days)
+        return moved.strftime("%Y-%m-%dT%H:%M:%SZ")
+    return (date.fromisoformat(value) + timedelta(days=days)).isoformat()
+
+
+def demo_workouts(today=None):
+    days = _shift_days(today)
     specs = [
         ("running", "2026-11-08T08:15:00Z", 10180, 3240, 146, 256, 10),
         ("swimming", "2026-11-07T17:30:00Z", 1800, 2460, 132, None, 6),
@@ -12,7 +32,7 @@ def demo_workouts():
         ("running", "2026-11-04T11:05:00Z", 6420, 2220, 137, 235, 6),
         ("running", "2026-11-02T08:00:00Z", 14500, 4920, 143, 248, 14),
         ("swimming", "2026-10-31T16:20:00Z", 1500, 2100, None, None, 5),
-        # Comparable to the 8 Nov run (same sport, distance within 15%), so the demo shows a comparison.
+        # Comparable to the first run (same sport, distance within 15%), so the demo shows a comparison.
         ("running", "2026-10-25T08:20:00Z", 9600, 3170, 152, 244, 10),
     ]
     result = []
@@ -20,7 +40,7 @@ def demo_workouts():
         swim = sport == "swimming"
         pace_s = duration / dist * (100 if swim else 1000)
         seconds = round(pace_s)
-        item = {"sport": sport, "ts": ts, "session": {"dist_m": dist, "dur_s": duration,
+        item = {"sport": sport, "ts": _shift(ts, days), "session": {"dist_m": dist, "dur_s": duration,
             "elapsed_s": duration + (300 if swim else 0), "fc_avg": hr, "fc_max": hr + 22 if hr else None,
             "power_avg": power, "cal": round(duration / 60 * 10), "asc_m": None if swim else 75 + n * 12,
             "pace_avg": f"{seconds // 60}:{seconds % 60:02}", "pace_s_km": round(duration / dist * 1000, 1)},
@@ -67,8 +87,6 @@ def seed_demo_context(context, workout_ids, today=None):
 
     Never touches an existing goal or plan: the example is only for a fresh library.
     """
-    from datetime import date, timedelta
-
     if context.current("goal") or context.current("plan"):
         return False
     start = (today or date.today()) + timedelta(days=1)
@@ -78,17 +96,32 @@ def seed_demo_context(context, workout_ids, today=None):
 
     context.save("goal", 0, {"title": "Run a 10K under 50 minutes", "target_date": day(70), "weekly_hours": 4,
                               "notes": "Example goal created by the synthetic demo."}, "Example goal")
-    plan = {"sessions": [
+    # A finished block on the example workouts' dates (plan versus actual has something to show),
+    # then the coming week.
+    past = [
+        {"date": "2026-11-02", "sport": "running", "minutes": 80, "description": "Long run"},
+        {"date": "2026-11-04", "sport": "running", "minutes": 40, "description": "Easy run"},
+        {"date": "2026-11-05", "sport": "running", "minutes": 50, "description": "Tempo 3 x 10 min"},
+        {"date": "2026-11-06", "sport": "cycling", "minutes": 90, "description": "Endurance ride"},
+        {"date": "2026-11-07", "sport": "swimming", "minutes": 40, "description": "Technique"},
+        {"date": "2026-11-08", "sport": "running", "minutes": 40, "description": "Easy run"},
+    ]
+    coming = [
         {"date": day(0), "sport": "running", "minutes": 40, "description": "Easy run"},
         {"date": day(2), "sport": "running", "minutes": 55, "description": "Tempo 3 x 10 min"},
         {"date": day(3), "sport": "swimming", "minutes": 40, "description": "Technique"},
         {"date": day(5), "sport": "running", "minutes": 80, "description": "Long run"},
-    ]}
+    ]
+    shift = _shift_days(today)
+    for session in past:
+        session["date"] = _shift(session["date"], shift)
+    plan = {"sessions": [s for s in past if s["date"] < day(0)] + coming}
     context.save("plan", 0, plan, "Example plan")
     suggested = {"sessions": [dict(s) for s in plan["sessions"]]}
-    suggested["sessions"][1].update(minutes=45, description="Tempo 3 x 8 min")
+    tempo = next(s for s in suggested["sessions"] if s["date"] == day(2))
+    tempo.update(minutes=45, description="Tempo 3 x 8 min")
     suggested["sessions"].append({"date": day(6), "sport": "cycling", "minutes": 45, "description": "Recovery spin"})
     context.propose("plan", 1, suggested,
-                    "Heart rate stayed high in the last long run. Shorten the tempo session and add an easy spin "
-                    "instead of more running.", DEMO_AUTHOR, evidence=list(workout_ids)[:2])
+                    "You missed the last tempo session and ran the easy day 14 minutes longer than planned. "
+                    "Shorten the tempo session and add an easy spin instead of more running.", DEMO_AUTHOR, evidence=list(workout_ids)[:2])
     return True

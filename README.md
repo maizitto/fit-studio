@@ -1,39 +1,49 @@
-# FIT Studio
+# <img src="docs/logo.svg" alt="" width="44" align="absmiddle"> FIT Studio
 
 **Your training history on your own computer. Your AI assistant can read it and suggest changes to your plan. Nothing changes until you approve.**
 
-<img src="preview.jpg?raw=true" alt="FIT Studio: an assistant's suggested plan change waiting for approval" width="1200">
+<img src="docs/approval.gif" alt="Reviewing an assistant's suggestion: keep one change, write a note for the assistant, approve" width="960">
 
-*Screenshot with synthetic example data.*
+*Synthetic example data.*
 
-FIT Studio imports FIT and JSON workout files into a local library. It shows each session's data and splits, and it keeps your goal, your training plan and a training diary. An AI assistant such as Claude Desktop connects over [MCP](https://modelcontextprotocol.io). It can read all of this, but it cannot edit it: it can only **propose** a change, with a reason and the workouts it is based on. You review the before/after in the dashboard and approve or reject it. Every accepted change is kept as a new version.
+FIT Studio imports FIT and JSON workout files into a local library. It shows each session's data and splits, keeps your goal, your training plan and a training diary, and compares the plan with what you actually did. An AI assistant such as Claude Desktop connects over [MCP](https://modelcontextprotocol.io); a chat without MCP can get the same picture from a context pack you copy. It can read all of this, but it cannot edit it: it can only **propose** a change, with a reason and the workouts it is based on. You review the before/after, keep all of it or only some changes, leave a note the assistant can read, and approve or reject. Every accepted change is kept as a new version.
 
 ## Try it in two minutes
 
-You need **Python 3.11 or later** ([python.org](https://www.python.org/downloads/)).
+You need **Python 3.11 or later** ([python.org](https://www.python.org/downloads/)). Download the repository (**Code → Download ZIP**) and extract it, then:
 
-**macOS**: download the repository (**Code → Download ZIP**), extract it and double-click **`start.command`**. The first launch installs what it needs; the browser opens at <http://127.0.0.1:8765>.
+- **macOS**: double-click **`start.command`**.
+- **Windows**: double-click **`start.bat`**.
+- **Linux**: run `sh start.sh`.
 
-**Any system**:
+The first launch installs what it needs; the browser opens at <http://127.0.0.1:8765>. Later launches work offline.
+
+Or install it as a command with [pipx](https://pipx.pypa.io):
 
 ```bash
-git clone https://github.com/maizitto/fit-studio.git
-cd fit-studio
-python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt   # Windows: .venv\Scripts\python
-.venv/bin/python run.py
+pipx install git+https://github.com/maizitto/fit-studio.git
+fit-studio
 ```
 
-Then click **Load example**. You get synthetic workouts, a goal, a four-session plan and one suggestion from an "example assistant". Open **Plan**, compare before and after, tick *I have reviewed these changes*, and approve or reject.
+Then click **Load example**. You get synthetic workouts, a goal, a plan with a finished block and a coming week, and one suggestion from an "example assistant". Open **Plan**: see which sessions were done, missed or different, then review the suggestion.
 
 ## What it does
 
-- **Library.** Import FIT, JSON or JSONL files or whole folders. The original files are stored byte for byte next to the parsed data, so you can always download them again. Re-importing the same file does nothing.
-- **Workout detail.** Heart rate, pace or speed and power over time, 1 km splits, laps, and data-quality notes. Missing values stay missing; they are never filled in.
+- **Library.** Import FIT, JSON or JSONL files or whole folders. The original files are stored byte for byte next to the parsed data. Re-importing the same file does nothing.
+- **Watched folder.** `--watch ~/Downloads/workouts` imports new files from a folder as they appear, for example where your watch or phone app exports them.
+- **Workout detail.** Heart rate, pace or speed and power over time, laps and data-quality notes. Missing values stay missing; they are never filled in.
+- **Splits your way.** 1 km splits are saved at import. You can also show 400 m, 1 mile, 5 km, every 5 minutes or any length you type. They are calculated from the recorded samples when you ask; the saved data does not change.
+- **Heart-rate zones.** Enter your maximum heart rate once and each workout shows time in five zones (below 65%, 65–80%, 80–88%, 88–95%, 95% and above of your maximum), counting active time only.
 - **Comparable sessions.** For each workout, earlier sessions of the same sport within ±15% of its distance, each with the reason it was chosen and the pace and heart-rate differences.
-- **Goal and plan.** Edit them yourself, or review an assistant's suggestions. Each change records who made it and why.
+- **Goal and plan, versus what you did.** Each planned session is matched to a workout of the same sport on the same day: *done*, *different* (duration more than 25% off), *missed* or *upcoming*. Weekly totals show recorded against planned minutes.
+- **Suggestions you control.** Approve all of a suggestion or only some changes, and leave a note. The assistant reads your note and what was kept.
+- **Every version kept.** Goal and plan keep their history. Bring back an earlier version with one click; it is saved as a new version.
+- **See what the assistant read.** The Plan page shows when an assistant last called FIT Studio and which tools it used, with their arguments but never the results.
 - **Diary.** Write down a question ("Is my heart rate lower at the same effort than in October?"), attach workouts as evidence, and close it with your own conclusion.
-- **Export.** Compact or detailed JSON/JSONL for any AI tool. GPS coordinates and device identifiers are excluded unless you include them.
+- **Export and backup.** Compact or detailed JSON/JSONL for any AI tool, with GPS and device identifiers excluded unless you include them. A **context pack** puts goal, plan versus actual, weekly totals, recent sessions and your diary in one Markdown text to paste into any AI chat. One-click backup of the whole library, and restore.
+- **English and Italian** interface (button at the bottom of the sidebar).
+
+<img src="docs/library.jpg" alt="The library: totals, distance per session, time by sport and a workout's detail" width="960">
 
 ## Connect your AI assistant (MCP)
 
@@ -50,16 +60,20 @@ The **Plan** page shows the exact configuration for your computer, with a copy b
 }
 ```
 
+With pipx the command is `fit-studio` and the arguments are `["--mcp"]`.
 For Claude Code: `claude mcp add fit-studio -- /path/to/fit-studio/.venv/bin/python /path/to/fit-studio/run.py --mcp`
 
 | Tool | What the assistant gets |
 | --- | --- |
-| `list_workouts`, `get_workout` | Sessions and their splits, without GPS or identifiers |
-| `get_training_context` | Current goal and plan with their versions |
+| `get_training_context` | Current goal and plan with their versions, and suggestions waiting for you |
+| `get_plan_adherence` | Each planned session with what was actually done |
+| `get_weekly_summary` | Sessions, minutes and distance per week, against planned minutes |
+| `list_workouts`, `get_workout` | Sessions and their splits, without GPS or identifiers; time in heart-rate zones once you set your maximum |
+| `get_splits` | Splits of any length or duration for one workout |
 | `get_comparable_workouts` | Earlier similar sessions, with reasons |
 | `list_diary_questions` | Your questions, evidence and conclusions |
 | `propose_change` | Suggests a new goal or plan; it waits for your approval |
-| `get_proposal` | Whether a suggestion was approved, rejected or became outdated |
+| `get_proposal` | Your decision, your note, and which changes were kept |
 
 If you edit the plan while a suggestion is open, that suggestion becomes outdated: approving it can never overwrite a newer version. Suggestions expire after 72 hours. Set `FIT_STUDIO_MCP_READ_ONLY=1` to remove `propose_change` entirely.
 
@@ -67,7 +81,7 @@ The approval step limits what the assistant can do **through FIT Studio's MCP to
 
 ## Your data
 
-- Everything stays in one SQLite file, `~/.fit-studio/library.sqlite3`, readable only by your user account. Use `--data-dir` or `FIT_STUDIO_DATA` to put it somewhere else.
+- Everything stays in one SQLite file, `~/.fit-studio/library.sqlite3`, readable only by your user account. Use `--data-dir` or `FIT_STUDIO_DATA` to put it somewhere else. Restoring a backup saves the current library first in `backups/` next to it.
 - The dashboard listens only on `127.0.0.1`. There is no account, no telemetry, and FIT Studio itself never calls an AI service: the assistant you connect does.
 - Data you let an assistant read goes to that assistant's provider under their terms.
 - FIT Studio shows data; it is not medical advice.
@@ -76,7 +90,16 @@ Limits: 32 MB per file, 20,000 workouts per library.
 
 ## Options
 
-`run.py --port 8766` uses another port, `--no-browser` does not open a tab, `--data-dir PATH` picks the library folder, and `--mcp` starts the MCP server on stdio instead of the dashboard.
+| Option | |
+| --- | --- |
+| `--port 8766` | Use another port |
+| `--no-browser` | Do not open a browser tab |
+| `--data-dir PATH` | Library folder (`FIT_STUDIO_DATA`) |
+| `--watch PATH` | Import new files from this folder (`FIT_STUDIO_WATCH`) |
+| `--mcp` | Run the MCP server on stdio instead of the dashboard |
+| `--version` | Print the version |
+
+`start.command`, `start.bat` and `start.sh` pass these options on, for example `sh start.sh --watch ~/workouts`.
 
 ## Supported files
 
@@ -93,8 +116,10 @@ Splits are 1,000 m plus the final remainder, timed from cumulative distance and 
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
-The tests use synthetic data only. They cover imports, splits, persistence, the approval rules, the diary and a real MCP client over stdio.
+The tests use synthetic data only. They cover imports, splits of any length, heart-rate zones, persistence, backup and restore (including upgrading older backups), the approval rules, restoring versions, plan adherence, the context pack, the watched folder, the diary and a real MCP client over stdio. CI runs them on Linux, macOS and Windows, and checks the three launchers and the pipx install.
 
 ## License
 
-[Apache-2.0](LICENSE)
+[Apache-2.0](LICENSE). The bundled fonts, Inter Tight and IBM Plex Mono, are under the SIL Open Font License ([texts](fit_studio/static/fonts)).
+
+Made by [Matteo Masitto](https://masitto.it).

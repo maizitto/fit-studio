@@ -19,12 +19,12 @@ def valid(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
-def boundaries(total):
+def boundaries(total, step=1000):
     if not valid(total) or total <= 0 or total > 10_000_000:
         return []
-    full = int(total // 1000)
-    result = [float(i * 1000) for i in range(full + 1)]
-    if total - full * 1000 > 0.000001:
+    full = int(total // step)
+    result = [float(i * step) for i in range(full + 1)]
+    if total - full * step > 0.000001:
         result.append(float(total))
     return result
 
@@ -89,7 +89,7 @@ def sample_rows(workout):
     return rows, points
 
 
-def from_samples(workout, cuts):
+def from_samples(workout, cuts, boundary_times=None):
     rows, points = sample_rows(workout)
     if not points:
         return None
@@ -120,7 +120,8 @@ def from_samples(workout, cuts):
         t1, d1 = points[index]
         return t0 + (target - d0) / (d1 - d0) * (t1 - t0)
 
-    boundary_times = [at_distance(cut) for cut in cuts]
+    if boundary_times is None:
+        boundary_times = [at_distance(cut) for cut in cuts]
     result = []
     for start, end in zip(boundary_times, boundary_times[1:]):
         item = {"metrics": {}, "coverage": {}, "duration": None, "elapsed_s": None}
@@ -210,6 +211,44 @@ def from_laps(workout, cuts):
     return result
 
 
+def build_rows(workout, cuts, boundary_times=None):
+    """One row per pair of distance cuts, from samples first and the source laps second."""
+    source_laps = from_laps(workout, cuts)
+    samples = from_samples(workout, cuts, boundary_times)
+    qualities, normalized = [], []
+    any_estimated = False
+    for i, (start, end) in enumerate(zip(cuts, cuts[1:])):
+        lap = source_laps[i] if source_laps else {"metrics": {}, "duration": None, "estimated": False}
+        sample = samples[i] if samples else {"metrics": {}, "duration": None, "coverage": {}, "elapsed_s": None}
+        metrics = dict(lap["metrics"])
+        metrics.update(sample["metrics"])
+        # Never turn a sparse observed metric into an apparently measured lap mean.
+        for name, coverage in sample["coverage"].items():
+            if coverage < 70:
+                metrics.pop(name, None)
+                if name == "fc_avg":
+                    metrics.pop("fc_max", None)
+        seconds = sample["duration"] if sample["duration"] is not None else lap["duration"]
+        estimated = [name for name in lap["metrics"] if name not in sample["metrics"] and lap["estimated"] and name in metrics]
+        if sample["duration"] is None and seconds is not None and lap["estimated"]:
+            estimated.append("dur_s")
+        if seconds is not None and seconds > 0 and end > start:
+            pace_seconds = int(math.floor(seconds * 1000 / (end - start) + .5))
+            metrics["pace"] = f"{pace_seconds // 60}:{pace_seconds % 60:02d}"
+            if "dur_s" in estimated:
+                estimated.append("pace")
+        else:
+            metrics["pace"] = None
+        metrics.update({"i": i + 1, "dist_m": round(end - start, 6), "dur_s": round(seconds, 6) if seconds is not None else None})
+        normalized.append([round(metrics[field], 1) if valid(metrics.get(field)) and field not in {"i", "dist_m", "dur_s"} else metrics.get(field) for field in FIELDS])
+        qualities.append({"i": i + 1, "start_m": start, "end_m": end,
+                          "duration_basis": "distance_samples_active_time" if sample["duration"] is not None else "source_lap_summary" if seconds is not None else "unavailable",
+                          "elapsed_s": round(sample["elapsed_s"], 3) if sample["elapsed_s"] is not None else None,
+                          "estimated_metrics": estimated, "sample_coverage_pct": sample["coverage"]})
+        any_estimated |= bool(estimated)
+    return normalized, qualities, any_estimated
+
+
 def normalize_splits(workout):
     if workout.get("sport") not in {"running", "cycling", "walking", "hiking"}:
         return workout
@@ -233,39 +272,7 @@ def normalize_splits(workout):
         if all(valid(a) and abs(a - b) < .000001 for a, b in zip(distances, expected)):
             workout.setdefault("split_policy", {"version": 1, "distance_m": 1000, "method": "source_kilometre_laps", "distance_basis": distance_basis})
             return workout
-    source_laps = from_laps(workout, cuts)
-    samples = from_samples(workout, cuts)
-    qualities, normalized = [], []
-    any_estimated = False
-    for i, (start, end) in enumerate(zip(cuts, cuts[1:])):
-        lap = source_laps[i] if source_laps else {"metrics": {}, "duration": None, "estimated": False}
-        sample = samples[i] if samples else {"metrics": {}, "duration": None, "coverage": {}, "elapsed_s": None}
-        metrics = dict(lap["metrics"])
-        metrics.update(sample["metrics"])
-        # Never turn a sparse observed metric into an apparently measured lap mean.
-        for name, coverage in sample["coverage"].items():
-            if coverage < 70:
-                metrics.pop(name, None)
-                if name == "fc_avg":
-                    metrics.pop("fc_max", None)
-        seconds = sample["duration"] if sample["duration"] is not None else lap["duration"]
-        estimated = [name for name in lap["metrics"] if name not in sample["metrics"] and lap["estimated"] and name in metrics]
-        if sample["duration"] is None and seconds is not None and lap["estimated"]:
-            estimated.append("dur_s")
-        if seconds is not None and seconds > 0:
-            pace_seconds = int(math.floor(seconds * 1000 / (end - start) + .5))
-            metrics["pace"] = f"{pace_seconds // 60}:{pace_seconds % 60:02d}"
-            if "dur_s" in estimated:
-                estimated.append("pace")
-        else:
-            metrics["pace"] = None
-        metrics.update({"i": i + 1, "dist_m": round(end - start, 6), "dur_s": round(seconds, 6) if seconds is not None else None})
-        normalized.append([round(metrics[field], 1) if valid(metrics.get(field)) and field not in {"i", "dist_m", "dur_s"} else metrics.get(field) for field in FIELDS])
-        qualities.append({"i": i + 1, "start_m": start, "end_m": end,
-                          "duration_basis": "distance_samples_active_time" if sample["duration"] is not None else "source_lap_summary" if seconds is not None else "unavailable",
-                          "elapsed_s": round(sample["elapsed_s"], 3) if sample["elapsed_s"] is not None else None,
-                          "estimated_metrics": estimated, "sample_coverage_pct": sample["coverage"]})
-        any_estimated |= bool(estimated)
+    normalized, qualities, any_estimated = build_rows(workout, cuts)
     original = {"lap_fields": copy.deepcopy(fields), "laps": copy.deepcopy(rows)}
     for key in ["lap_metric_quality", "segment_analysis", "segment_analysis_fields", "segment_analysis_method"]:
         if key in workout:
@@ -304,3 +311,92 @@ def normalize_splits(workout):
         data_quality["lap_duration_sum_s"] = sum(row[-1] for row in normalized) if all(row[-1] is not None for row in normalized) else None
         data_quality["lap_duration_delta_s"] = abs(quality["split_duration_delta_s"]) if "split_duration_delta_s" in quality else None
     return workout
+
+
+# -- Splits of any length, computed on request ----------------------------------
+# The stored 1 km splits stay as they are; these are aggregations of the same data.
+
+MIN_SPLIT_M, MAX_SPLIT_M = 100, 100_000
+MIN_SPLIT_S, MAX_SPLIT_S = 30, 7200
+MAX_SPLITS = 2000
+
+
+class SplitProblem(ValueError):
+    pass
+
+
+def _active_to_elapsed(active_seconds, intervals):
+    done = 0.0
+    for start, end in intervals:
+        length = end - start
+        if active_seconds <= done + length + 1e-9:
+            return start + max(0.0, active_seconds - done)
+        done += length
+    return intervals[-1][1]
+
+
+def _distance_at(seconds, points):
+    times = [point[0] for point in points]
+    if seconds > times[-1]:
+        return points[-1][1]  # nothing recorded after the last sample: standing still
+    index = bisect_left(times, seconds)
+    if times[index] == seconds:
+        return points[index][1]
+    if index == 0:
+        return 0.0 if seconds == 0 else None
+    (t0, d0), (t1, d1) = points[index - 1], points[index]
+    return d0 + (seconds - t0) / (t1 - t0) * (d1 - d0)
+
+
+def custom_splits(workout, every_m=None, every_s=None):
+    """Splits every N metres or every N seconds of active time, without changing the workout."""
+    if (every_m is None) == (every_s is None):
+        raise SplitProblem("Choose a split length in metres or in seconds.")
+    if workout.get("sport") == "swimming":
+        raise SplitProblem("Swimming keeps the laps recorded by the source.")
+    base = dict(workout)
+    original = (workout.get("source_data") or {}).get("original_lap_summary")
+    if isinstance(original, dict):
+        base["lap_fields"], base["laps"] = original.get("lap_fields", []), original.get("laps", [])
+    session = workout.get("session", {})
+    if every_m is not None:
+        if not valid(every_m) or not MIN_SPLIT_M <= every_m <= MAX_SPLIT_M:
+            raise SplitProblem(f"The split length must be between {MIN_SPLIT_M} m and {MAX_SPLIT_M // 1000} km.")
+        cuts = boundaries(session.get("dist_m"), float(every_m))
+        if not cuts:
+            raise SplitProblem("This workout has no distance to split.")
+        if len(cuts) - 1 > MAX_SPLITS:
+            raise SplitProblem(f"That would make more than {MAX_SPLITS} splits. Choose a longer length.")
+        boundary_times = None
+    else:
+        if not valid(every_s) or not MIN_SPLIT_S <= every_s <= MAX_SPLIT_S:
+            raise SplitProblem(f"The split time must be between {MIN_SPLIT_S} seconds and {MAX_SPLIT_S // 3600} hours.")
+        duration = session.get("dur_s")
+        elapsed = session.get("elapsed_s") if valid(session.get("elapsed_s")) else workout.get("timing", {}).get("elapsed_s")
+        intervals = active_intervals(workout, elapsed)
+        _, points = sample_rows(workout)
+        if intervals is None or not points or not valid(duration):
+            raise SplitProblem("Time splits need a distance time series and known pauses; this file does not have them.")
+        active_cuts = boundaries(duration, float(every_s))
+        if len(active_cuts) - 1 > MAX_SPLITS:
+            raise SplitProblem(f"That would make more than {MAX_SPLITS} splits. Choose a longer time.")
+        boundary_times = [_active_to_elapsed(a, intervals) for a in active_cuts]
+        cuts = [_distance_at(t, points) for t in boundary_times]
+        if any(cut is None for cut in cuts):
+            raise SplitProblem("Time splits need a distance time series and known pauses; this file does not have them.")
+        # Floating point can make a later boundary a hair shorter than the previous one.
+        for i in range(1, len(cuts)):
+            cuts[i] = max(cuts[i], cuts[i - 1])
+    rows, quality, estimated = build_rows(base, cuts, boundary_times)
+    for row in rows:
+        row[-2] = round(row[-2], 1)
+        row[-1] = round(row[-1], 1) if row[-1] is not None else None
+    if every_s is not None:
+        for item, start, end in zip(quality, active_cuts, active_cuts[1:]):
+            item.update(start_active_s=start, end_active_s=end)
+    return {"basis": "distance" if every_m is not None else "active_time",
+            "every_m": every_m, "every_s": every_s, "fields": list(FIELDS), "rows": rows,
+            "split_quality": quality, "estimated": estimated,
+            "missing_times": sum(1 for row in rows if row[-1] is None),
+            "method": "Computed on request from the same samples and laps as the saved splits; "
+                      "values below 70% sample coverage are left empty."}

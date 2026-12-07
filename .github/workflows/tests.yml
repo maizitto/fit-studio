@@ -9,9 +9,11 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
         python-version: ["3.11", "3.13"]
     steps:
       - uses: actions/checkout@v7.0.1
@@ -21,3 +23,35 @@ jobs:
           cache: pip
       - run: python -m pip install -r requirements-dev.txt
       - run: python -m unittest discover -s tests -v
+
+  launchers:
+    # The double-click launchers set up a fresh copy and start; --version exits right away.
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.12"
+      - if: runner.os == 'Linux'
+        run: sh start.sh --version
+      - if: runner.os == 'macOS'
+        run: bash start.command --version
+      - if: runner.os == 'Windows'
+        shell: cmd
+        run: start.bat --version
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.12"
+      - run: python -m pip install pipx
+      - run: python -m pipx install .
+      - run: fit-studio --version
+      - run: test -f "$(python -m pipx environment --value PIPX_LOCAL_VENVS)/fit-studio/lib/python3.12/site-packages/fit_studio/static/index.html"

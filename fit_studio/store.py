@@ -11,7 +11,8 @@ import json
 import os
 import sqlite3
 import threading
-from datetime import datetime, timezone
+import uuid
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 # One entry per schema version; never edit a released step, append a new one.
@@ -77,7 +78,23 @@ MIGRATIONS = [
                created_at  TEXT NOT NULL,
                PRIMARY KEY (id, version))""",
     ],
+    [
+        # What a connected assistant read or proposed over MCP: tool names and arguments only,
+        # never results. Kept to the most recent rows (see ACTIVITY_ROWS).
+        """CREATE TABLE assistant_activity (
+               id       INTEGER PRIMARY KEY,
+               at       TEXT NOT NULL,
+               client   TEXT NOT NULL,
+               tool     TEXT NOT NULL,
+               summary  TEXT NOT NULL)""",
+        # The athlete's own settings, such as maximum heart rate. One JSON value per key.
+        """CREATE TABLE settings (
+               key         TEXT PRIMARY KEY,
+               value       TEXT NOT NULL,
+               updated_at  TEXT NOT NULL)""",
+    ],
 ]
+ACTIVITY_ROWS = 1000
 SCHEMA_VERSION = len(MIGRATIONS)
 MAX_WORKOUTS = 20_000
 DATABASE_NAME = "library.sqlite3"
@@ -85,6 +102,10 @@ DATABASE_NAME = "library.sqlite3"
 
 class LibraryFull(ValueError):
     """Raised when an import would exceed the library limits."""
+
+
+class BackupProblem(ValueError):
+    """Raised when a file cannot be restored as a library."""
 
 
 def default_data_dir() -> Path:
@@ -142,6 +163,40 @@ class LibraryStore:
 
     # -- Writes --------------------------------------------------------------
 
+    def log_activity(self, client: str, tool: str, summary: str):
+        """Record one assistant call. Never raises: logging must not break the tool."""
+        try:
+            with self.lock, self.transaction():
+                cursor = self.db.execute("INSERT INTO assistant_activity(at, client, tool, summary) VALUES (?,?,?,?)",
+                                         (now(), client[:120], tool[:60], summary[:300]))
+                self.db.execute("DELETE FROM assistant_activity WHERE id <= ?", (cursor.lastrowid - ACTIVITY_ROWS,))
+        except sqlite3.Error:
+            pass
+
+    def activity(self, limit: int = 50) -> dict:
+        with self.lock, self.reading():
+            rows = self.db.execute("SELECT at, client, tool, summary FROM assistant_activity ORDER BY id DESC LIMIT ?",
+                                   (max(1, min(limit, 500)),)).fetchall()
+            counts = self.db.execute("""SELECT tool, count(*) AS calls, max(at) AS last FROM assistant_activity
+                                        GROUP BY tool ORDER BY calls DESC""").fetchall()
+        return {"last_seen": rows[0]["at"] if rows else None, "clients": sorted({row["client"] for row in rows}),
+                "items": [dict(row) for row in rows], "by_tool": [dict(row) for row in counts],
+                "kept": ACTIVITY_ROWS}
+
+    def setting(self, key: str, default=None):
+        with self.lock:
+            row = self.db.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+        return json.loads(row[0]) if row else default
+
+    def set_setting(self, key: str, value):
+        with self.lock, self.transaction():
+            if value is None:
+                self.db.execute("DELETE FROM settings WHERE key=?", (key,))
+            else:
+                self.db.execute("""INSERT INTO settings(key, value, updated_at) VALUES (?,?,?)
+                                   ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at""",
+                                (key, _dumps(value), now()))
+
     def add(self, workouts: list[dict], source: tuple[str, str, bytes] | None = None) -> dict:
         """Store parsed workouts and, optionally, the original upload (sha256, filename, bytes).
 
@@ -182,10 +237,26 @@ class LibraryStore:
 
     # -- Reads ---------------------------------------------------------------
 
-    def summaries(self) -> list[dict]:
+    def summaries(self, since: date | None = None, until: date | None = None) -> list[dict]:
+        """Workout summaries, newest first. since/until (inclusive local days) narrow the query with
+        a day of margin on both sides for time zones; callers still filter by their exact local day."""
+        where, params = [], []
+        if since is not None:
+            where.append("ts >= ?")
+            params.append((since - timedelta(days=1)).isoformat())
+        if until is not None:
+            where.append("ts < ?")
+            params.append((until + timedelta(days=2)).isoformat())
+        sql = "SELECT summary FROM workouts" + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY ts DESC, id"
         with self.lock:
-            rows = self.db.execute("SELECT summary FROM workouts ORDER BY ts DESC, id").fetchall()
+            rows = self.db.execute(sql, params).fetchall()
         return [json.loads(row[0]) for row in rows]
+
+    def highest_heart_rate(self, low: int, high: int) -> int | None:
+        with self.lock:
+            row = self.db.execute("""SELECT max(json_extract(summary, '$.session.fc_max')) FROM workouts
+                                     WHERE json_extract(summary, '$.session.fc_max') BETWEEN ? AND ?""", (low, high)).fetchone()
+        return round(row[0]) if row and row[0] is not None else None
 
     def get(self, workout_id: str) -> dict | None:
         with self.lock:
@@ -216,6 +287,67 @@ class LibraryStore:
             sources, size = self.db.execute("SELECT count(*), coalesce(sum(size), 0) FROM sources").fetchone()
         return {"workouts": workouts, "original_files": sources, "original_bytes": size}
 
+    # -- Backup and restore ---------------------------------------------------
+
+    def backup_to(self, path: Path | str) -> Path:
+        """Write a consistent, standalone copy of the whole library to a new file."""
+        path = Path(path)
+        with self.lock:
+            copy = sqlite3.connect(path)
+            try:
+                self.db.backup(copy)
+                copy.execute("PRAGMA journal_mode=DELETE")
+            finally:
+                copy.close()
+        os.chmod(path, 0o600)
+        return path
+
+    def restore(self, path: Path | str) -> dict:
+        """Replace the library with a backup file written by backup_to().
+
+        Nothing is replaced unless the file is a FIT Studio library: its schema must match
+        this app's migrations exactly (no extra tables, triggers or views), it must pass
+        SQLite's integrity check, every stored JSON value must parse, and it must respect
+        the limits. The current library is saved first to backups/ in the data folder.
+        """
+        path = Path(path)
+        _rollback_header_in_place(path)
+        try:
+            candidate = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro&immutable=1", uri=True)
+        except sqlite3.Error:
+            raise BackupProblem("This is not a FIT Studio backup.") from None
+        try:
+            try:
+                candidate.execute("PRAGMA trusted_schema=OFF")
+                version = candidate.execute("PRAGMA user_version").fetchone()[0]
+                schema = set(candidate.execute("SELECT type, name, tbl_name, sql FROM sqlite_master").fetchall())
+            except sqlite3.DatabaseError:
+                raise BackupProblem("This is not a FIT Studio backup.") from None
+            if version > SCHEMA_VERSION:
+                raise BackupProblem("This backup comes from a newer FIT Studio. Update the app first.")
+            if version < 1 or schema != _reference_schema(version):
+                raise BackupProblem("This is not a FIT Studio backup.")
+            try:
+                if candidate.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                    raise BackupProblem("The backup file is damaged.")
+                count = candidate.execute("SELECT count(*) FROM workouts").fetchone()[0]
+                if count > MAX_WORKOUTS:
+                    raise BackupProblem(f"The backup has more than {MAX_WORKOUTS:,} workouts.")
+                _check_json(candidate, version)
+            except sqlite3.DatabaseError:
+                raise BackupProblem("The backup file is damaged.") from None
+            with self.lock:
+                folder = self.data_dir / "backups"
+                folder.mkdir(exist_ok=True, mode=0o700)
+                stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+                saved = self.backup_to(folder / f"before-restore-{stamp}-{uuid.uuid4().hex[:8]}.sqlite3")
+                candidate.backup(self.db)
+                self.db.execute("PRAGMA journal_mode=WAL")
+                self._migrate()
+            return {"workouts": count, "previous_library_saved_to": str(saved)}
+        finally:
+            candidate.close()
+
     def close(self):
         with self.lock:
             self.db.close()
@@ -234,6 +366,45 @@ class _Transaction:
     def __exit__(self, kind, value, traceback):
         self.db.execute("ROLLBACK" if kind else "COMMIT")
         return False
+
+
+def _rollback_header_in_place(path: Path):
+    """Mark a database file as rollback-journal mode, so it opens read-only without -wal/-shm files."""
+    with open(path, "r+b") as handle:
+        header = handle.read(100)
+        if len(header) == 100 and header[:16] == b"SQLite format 3\x00" and header[18:20] == b"\x02\x02":
+            handle.seek(18)
+            handle.write(b"\x01\x01")
+
+
+def _reference_schema(version: int) -> set:
+    """sqlite_master as this app creates it at a schema version."""
+    reference = sqlite3.connect(":memory:")
+    try:
+        for step in MIGRATIONS[:version]:
+            for statement in step:
+                reference.execute(statement)
+        return set(reference.execute("SELECT type, name, tbl_name, sql FROM sqlite_master").fetchall())
+    finally:
+        reference.close()
+
+
+# JSON columns per table, checked row by row before a restore.
+_JSON_COLUMNS = {"workouts": ["summary", "body"], "context_revisions": ["content"],
+                 "proposals": ["content", "evidence"], "diary_questions": ["evidence"], "settings": ["value"]}
+
+
+def _check_json(db: sqlite3.Connection, version: int):
+    present = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    for table, columns in _JSON_COLUMNS.items():
+        if table not in present:
+            continue
+        for row in db.execute(f"SELECT {', '.join(columns)} FROM {table}"):
+            for value in row:
+                try:
+                    json.loads(value)
+                except (TypeError, ValueError):
+                    raise BackupProblem("The backup file is damaged: a stored value is not valid.") from None
 
 
 def _dumps(value) -> str:

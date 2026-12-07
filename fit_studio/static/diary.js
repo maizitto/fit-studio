@@ -15,7 +15,7 @@ async function fetchQuestions() {
 async function loadDiary() {
   // Refresh the library too: another tab may have imported or removed workouts used as evidence.
   try { await Promise.all([fetchQuestions(), refresh()]); renderDiary(); }
-  catch (error) { toast(`Could not load the diary: ${error.message}`, true); }
+  catch (error) { toast(t("Could not load the diary: {message}", { message: error.message }), true); }
 }
 window.loadDiary = loadDiary;
 
@@ -34,19 +34,19 @@ async function afterDetail(workout) {
     if (sequence !== state.detailSeq) return;
     target.innerHTML = comparableSection(workout, comparable) + diaryLinkSection(workout, questions);
   } catch (error) {
-    if (sequence === state.detailSeq) target.innerHTML = `<p class="option-note">Comparable sessions unavailable: ${escape(error.message)}</p>`;
+    if (sequence === state.detailSeq) target.innerHTML = `<p class="option-note">${escape(t("Comparable sessions unavailable: {message}", { message: error.message }))}</p>`;
   }
 }
 window.afterDetail = afterDetail;
 
 function comparableSection(workout, data) {
-  const rule = `Same sport, earlier, distance within ±${integer.format(data.rule.distance_tolerance_pct)}%.`;
+  const rule = t("Same sport, earlier, distance within ±{pct}%.", { pct: integer.format(data.rule.distance_tolerance_pct) });
   if (!data.matches.length) {
-    return `<div class="compare-block"><h3>Comparable sessions</h3><p class="option-note">${escape(data.note && !data.matches.length && data.note.includes("no distance") ? data.note : `No earlier session matches. Rule: ${rule}`)}</p></div>`;
+    return `<div class="compare-block"><h3>Comparable sessions</h3><p class="option-note">${escape(data.note && !data.matches.length && data.note.includes("no distance") ? data.note : t("No earlier session matches. Rule: {rule}", { rule }))}</p></div>`;
   }
   const rows = data.matches.map((m) => {
-    const deltas = [paceDelta(m.pace_delta_s, workout.sport) && `pace ${paceDelta(m.pace_delta_s, workout.sport)}`,
-      numeric(m.hr_delta) && `HR ${signed(m.hr_delta)} bpm`].filter(Boolean).join(" · ");
+    const deltas = [paceDelta(m.pace_delta_s, workout.sport) && t("pace {value}", { value: paceDelta(m.pace_delta_s, workout.sport) }),
+      numeric(m.hr_delta) && t("HR {value} bpm", { value: signed(m.hr_delta) })].filter(Boolean).join(" · ");
     return `<li><button class="compare-open" data-open-compare="${escape(m.id)}"><strong>${escape(formatDate(m.start, true))}</strong><span>${escape(distance(m.dist_m))} · ${escape(duration(m.dur_s))}${numeric(m.fc_avg) ? ` · ${integer.format(m.fc_avg)} bpm` : ""}</span></button>
       <small class="compare-reason">${escape(m.reason)}</small>${deltas ? `<small class="compare-delta">${escape(deltas)}</small>` : ""}</li>`;
   }).join("");
@@ -101,10 +101,10 @@ function questionCard(question) {
     ? `<ul class="evidence-list">${question.evidence.map((id) => evidenceItem(question, id)).join("")}</ul>`
     : `<p class="option-note">No workouts yet. Open a workout in the Library and choose “Add as evidence”.</p>`;
   return `<article class="panel question-card${question.closed ? " closed" : ""}" data-question="${escape(question.id)}">
-    <header><h2>${escape(question.title)}</h2><span class="status-pill ${question.closed ? "approved" : "pending"}">${question.closed ? "Closed" : "Open"}</span></header>
-    <p class="decided-line">${question.sport ? `${escape(sportName(question.sport))} · ` : ""}version ${question.version} · updated ${escape(when(question.updated_at))}</p>
-    ${question.notes ? `<p class="question-notes">${escape(question.notes)}</p>` : ""}
-    <h3>Evidence (${question.evidence.length})</h3>${evidence}
+    <header><h2 data-user>${escape(question.title)}</h2><span class="status-pill ${question.closed ? "approved" : "pending"}">${question.closed ? "Closed" : "Open"}</span></header>
+    <p class="decided-line">${escape(t("{sport}version {v} · updated {when}", { sport: question.sport ? `${sportName(question.sport)} · ` : "", v: question.version, when: when(question.updated_at) }))}</p>
+    ${question.notes ? `<p class="question-notes" data-user>${escape(question.notes)}</p>` : ""}
+    <h3>${escape(t("Evidence ({n})", { n: question.evidence.length }))}</h3>${evidence}
     <label class="conclusion">Your conclusion<textarea name="conclusion" maxlength="4000" rows="3" ${question.closed ? "readonly" : ""} placeholder="What do these workouts tell you?">${escape(question.conclusion)}</textarea></label>
     <div class="proposal-actions">${question.closed
       ? `<button class="button" data-reopen>Reopen</button>`

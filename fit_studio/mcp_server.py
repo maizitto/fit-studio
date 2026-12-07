@@ -8,6 +8,7 @@ as the dashboard, so only connect clients you trust with your training data.
 """
 from __future__ import annotations
 
+import functools
 import os
 import re
 from pathlib import Path
@@ -18,13 +19,20 @@ from .context import ContextError, TrainingContext
 from .diary import Diary
 from .exports import IDENTIFIERS, is_location
 from .importers import LAP_FIELDS, SWIM_FIELDS
+from .splits import SplitProblem, custom_splits
 from .store import LibraryStore
+from .training import Training
+from .zones import time_in_zones
 
 INSTRUCTIONS = """FIT Studio holds the athlete's imported workouts, current goal and training plan.
-Read before you advise: call get_training_context, list_workouts and list_diary_questions first.
+Read before you advise: call get_training_context, get_plan_adherence, get_weekly_summary and
+list_diary_questions first; open single workouts with get_workout only when you need their splits,
+and use get_splits for other split lengths (400 m, a mile, every 5 minutes).
 To compare a session with similar earlier ones, use get_comparable_workouts and quote its reasons.
 You cannot change the goal or plan. Use propose_change with the base_version you read;
-the athlete reviews and approves or rejects it in FIT Studio. Cite workout ids as evidence.
+the athlete reviews it in FIT Studio and may approve all of it, only some changes, or reject it.
+Check get_proposal afterwards: decision_note is the athlete's answer to you, and "applied" says
+which changes were kept. Cite workout ids as evidence.
 Missing values are null and mean unknown, never zero. This is not medical advice."""
 
 
@@ -32,11 +40,22 @@ def build_server(data_dir: Path | str | None = None, read_only: bool | None = No
     store = LibraryStore(data_dir)
     context = TrainingContext(store)
     diary = Diary(store)
+    training = Training(store, context)
     if read_only is None:
         read_only = os.environ.get("FIT_STUDIO_MCP_READ_ONLY") == "1"
     server = FastMCP("fit-studio", instructions=INSTRUCTIONS, log_level="WARNING")
 
-    @server.tool()
+    def tool(function):
+        """Register a tool and record each call (name and arguments, not results) for the dashboard."""
+        @functools.wraps(function)
+        def logged(*args, **kwargs):
+            try:
+                return function(*args, **kwargs)
+            finally:
+                store.log_activity(_client(server), function.__name__, _describe(kwargs))
+        return server.tool()(logged)
+
+    @tool
     def list_workouts(sport: str | None = None, start: str | None = None, end: str | None = None,
                       limit: int = 50, offset: int = 0) -> dict:
         """List imported workouts, newest first. Optional filters: sport (e.g. "running"),
@@ -50,31 +69,63 @@ def build_server(data_dir: Path | str | None = None, read_only: bool | None = No
         return {"total": len(items), "offset": offset, "has_more": offset + limit < len(items),
                 "workouts": [_brief(w) for w in page]}
 
-    @server.tool()
+    @tool
     def get_workout(workout_id: str) -> dict:
         """One workout with session totals, splits or swim sets, units and data-quality notes.
+        hr_zones (time in five heart-rate zones) is included when the athlete set a maximum heart rate.
         Samples, GPS and identifiers are not included."""
         workout = store.get(workout_id)
         if workout is None:
             return {"error": "not_found", "message": "No workout with this id."}
-        return {"workout_id": workout_id, **assistant_view(workout)}
+        view = {"workout_id": workout_id, **assistant_view(workout)}
+        max_hr = store.setting("max_hr")
+        if max_hr is not None:
+            view["hr_zones"] = time_in_zones(workout, max_hr)  # None when there are no heart-rate samples
+        return view
 
-    @server.tool()
+    @tool
+    def get_splits(workout_id: str, every_m: float | None = None, every_s: float | None = None) -> dict:
+        """Splits of a chosen length, computed from the workout's samples: every_m metres (100 to
+        100000, e.g. 400 or 1609.344 for a mile) or every_s seconds of active time (30 to 7200).
+        Give one of the two. The saved 1 km splits are not changed. Not for swimming."""
+        workout = store.get(workout_id)
+        if workout is None:
+            return {"error": "not_found", "message": "No workout with this id."}
+        try:
+            return {"workout_id": workout_id, **custom_splits(workout, every_m=every_m, every_s=every_s)}
+        except SplitProblem as error:
+            return {"error": "invalid_split", "message": str(error)}
+
+    @tool
     def get_training_context() -> dict:
         """Current goal and plan (with their version numbers) and proposals awaiting the athlete."""
         snapshot = context.snapshot()
         snapshot["pending"] = [_proposal_brief(p) for p in context.proposals("pending", limit=20)]
         return snapshot
 
-    @server.tool()
+    @tool
+    def get_plan_adherence() -> dict:
+        """Each planned session with what was actually done: done, different (duration off by more
+        than 25%), missed or upcoming, plus workouts that were not in the plan. Rule: same sport,
+        same local day."""
+        return training.adherence()
+
+    @tool
+    def get_weekly_summary(weeks: int = 8) -> dict:
+        """Totals per Monday-to-Sunday week (up to 52): sessions, minutes, distance, per sport,
+        longest session, and planned minutes for the same week."""
+        return training.weekly(weeks)
+
+    @tool
     def get_proposal(proposal_id: str) -> dict:
-        """Status of a proposal you made: pending, approved, rejected, stale or expired."""
+        """Status of a proposal you made: pending, approved, rejected, stale or expired.
+        decision_note is the athlete's note to you; applied lists changes that were not kept."""
         try:
             return _proposal_brief(context.proposal(proposal_id))
         except ContextError as error:
             return {"error": error.code, "message": str(error)}
 
-    @server.tool()
+    @tool
     def get_comparable_workouts(workout_id: str) -> dict:
         """Up to five earlier workouts of the same sport with a distance within 15%,
         each with the reason it was chosen and pace/heart-rate differences."""
@@ -83,14 +134,14 @@ def build_server(data_dir: Path | str | None = None, read_only: bool | None = No
         except ContextError as error:
             return {"error": error.code, "message": str(error)}
 
-    @server.tool()
+    @tool
     def list_diary_questions(include_closed: bool = True) -> dict:
         """The athlete's own diary: open questions, the workouts used as evidence and conclusions.
         Read-only: the athlete writes the diary in FIT Studio."""
         return {"questions": diary.questions(include_closed)}
 
     if not read_only:
-        @server.tool()
+        @tool
         def propose_change(target: str, base_version: int, content: dict, reason: str,
                            evidence_workout_ids: list[str] | None = None, request_key: str | None = None,
                            ctx: Context | None = None) -> dict:
@@ -180,8 +231,31 @@ def _brief(summary: dict) -> dict:
 
 def _proposal_brief(proposal: dict) -> dict:
     keys = ["id", "target", "base_version", "status", "reason", "changes", "created_at", "expires_at",
-            "decided_at", "decision_note"]
+            "decided_at", "decision_note", "applied"]
     return {key: proposal.get(key) for key in keys}
+
+
+def _client(server: FastMCP) -> str:
+    try:
+        return server.get_context().session.client_params.clientInfo.name or "unknown client"
+    except (AttributeError, LookupError, ValueError):
+        return "unknown client"
+
+
+def _describe(arguments: dict) -> str:
+    """A short, readable line of the arguments: long text is cut, plans are counted."""
+    parts = []
+    for key, value in arguments.items():
+        if key == "ctx" or value is None:
+            continue
+        if isinstance(value, dict):
+            sessions = value.get("sessions")
+            value = f"{len(sessions)} sessions" if isinstance(sessions, list) else value.get("title", f"{len(value)} fields")
+        elif isinstance(value, list):
+            value = f"{len(value)} items"
+        text = str(value)
+        parts.append(f"{key}={text[:60] + '…' if len(text) > 60 else text}")
+    return ", ".join(parts)
 
 
 def _author(ctx: Context | None) -> str:

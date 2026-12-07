@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -98,6 +99,34 @@ def changes(target: str, before: dict | None, after: dict) -> list[dict]:
     return diff
 
 
+def apply_selected(target: str, before: dict | None, after: dict, accepted: list[int]) -> dict:
+    """The content that results from applying only some of the changes (indices into changes())."""
+    diff = changes(target, before, after)
+    if not accepted or any(not isinstance(i, int) or isinstance(i, bool) or not 0 <= i < len(diff) for i in accepted):
+        raise ContextError("invalid_selection", f"Choose changes by number, from 0 to {len(diff) - 1}.", 422)
+    chosen = [diff[i] for i in sorted(set(accepted))]
+    if target == "goal":
+        result = dict(before or {"title": "", "target_date": None, "weekly_hours": None, "notes": ""})
+        for change in chosen:
+            result[change["field"]] = change["after"]
+        return normalize(target, result)
+    sessions = list((before or {}).get("sessions", []))
+    for change in chosen:
+        if change["before"] is not None:
+            sessions.remove(change["before"])
+        if change["after"] is not None:
+            sessions.append(change["after"])
+    # Changes to sessions on the same day can depend on each other; keeping only one of them
+    # must not create a session twice that neither version has twice.
+    def counts(items):
+        return Counter(json.dumps(item, sort_keys=True) for item in items)
+    result, old, new = counts(sessions), counts((before or {}).get("sessions", [])), counts(after.get("sessions", []))
+    if any(n > max(old[key], new[key]) for key, n in result.items()):
+        raise ContextError("invalid_selection", "These changes depend on each other (same day and sport). "
+                                                "Keep them together or reject the suggestion.", 422)
+    return normalize(target, {"sessions": sessions})
+
+
 class TrainingContext:
     def __init__(self, store: LibraryStore):
         self.store = store
@@ -156,6 +185,22 @@ class TrainingContext:
             version = self._write_revision(target, base_version, data, reason, "owner", None)
         return {"target": target, "version": version}
 
+    def restore(self, target: str, version: int, base_version: int) -> dict:
+        """Owner brings back an earlier version: it is written again as a new version."""
+        if target not in MODELS:
+            raise ContextError("unknown_target", "Target must be 'goal' or 'plan'.", 422)
+        if not isinstance(version, int) or isinstance(version, bool) or version < 1:
+            raise ContextError("invalid_version", "version must be a positive integer.", 422)
+        with self.store.lock, self.store.transaction():
+            self._check_base(target, base_version)
+            old = self._content(target, version)
+            if old is None:
+                raise ContextError("not_found", f"There is no {target} version {version}.", 404)
+            if base_version and old == self._content(target, base_version):
+                raise ContextError("no_change", f"Version {version} is the same as the current {target}.", 422)
+            new = self._write_revision(target, base_version, old, f"Restored version {version}", "owner", None)
+        return {"target": target, "version": new, "restored": version}
+
     # -- Assistant proposals -------------------------------------------------
 
     def propose(self, target: str, base_version: int, content, reason: str, author: str,
@@ -203,8 +248,11 @@ class TrainingContext:
             row = self.db.execute("SELECT * FROM proposals WHERE id=?", (proposal_id,)).fetchone()
             return self._proposal(row)
 
-    def decide(self, proposal_id: str, approve: bool, note: str = "") -> dict:
-        """Owner decision. Approval re-checks that the base version is still current."""
+    def decide(self, proposal_id: str, approve: bool, note: str = "", accepted: list[int] | None = None) -> dict:
+        """Owner decision. Approval re-checks that the base version is still current.
+
+        accepted: optional indices into the proposal's changes, to approve only some of them.
+        """
         with self.store.lock:
             with self.store.transaction():
                 self._expire_old()
@@ -220,8 +268,14 @@ class TrainingContext:
                 else:
                     stale = False
                     if approve:
-                        self._write_revision(target, base, json.loads(row["content"]), row["reason"],
-                                             row["author"], proposal_id)
+                        content = json.loads(row["content"])
+                        total = len(changes(target, self._content(target, base), content))
+                        if accepted is not None:
+                            content = apply_selected(target, self._content(target, base), content, accepted)
+                            if len(set(accepted)) < total:
+                                part = f"Partly approved: {len(set(accepted))} of {total} changes."
+                                note = f"{part} {note}".strip()
+                        self._write_revision(target, base, content, row["reason"], row["author"], proposal_id)
                     self._set_status(proposal_id, "approved" if approve else "rejected", note[:500])
             if stale:
                 raise ContextError("stale", f"The {target} changed after this proposal was made. "
@@ -233,6 +287,11 @@ class TrainingContext:
     def _version(self, target: str) -> int:
         return self.db.execute("SELECT coalesce(max(version), 0) FROM context_revisions WHERE target=?",
                                (target,)).fetchone()[0]
+
+    def _content(self, target: str, version: int) -> dict | None:
+        row = self.db.execute("SELECT content FROM context_revisions WHERE target=? AND version=?",
+                              (target, version)).fetchone()
+        return json.loads(row[0]) if row else None
 
     def _pending_count(self) -> int:
         return self.db.execute("SELECT count(*) FROM proposals WHERE status='pending' AND expires_at >= ?",
@@ -279,11 +338,18 @@ class TrainingContext:
         status = row["status"]
         if status == "pending" and row["expires_at"] < now():
             status = "expired"
+        applied = None
+        if status == "approved":
+            revision = self.db.execute("SELECT version, content FROM context_revisions WHERE proposal_id=?",
+                                       (row["id"],)).fetchone()
+            if revision:
+                applied = {"version": revision["version"], "complete": json.loads(revision["content"]) == content,
+                           "changes_not_applied": [c for c in changes(target, json.loads(revision["content"]), content)]}
         return {"id": row["id"], "target": target, "base_version": row["base_version"], "status": status,
                 "reason": row["reason"], "author": row["author"], "evidence": json.loads(row["evidence"]),
                 "content": content, "before": before, "changes": changes(target, before, content),
                 "created_at": row["created_at"], "expires_at": row["expires_at"],
-                "decided_at": row["decided_at"], "decision_note": row["decision_note"]}
+                "decided_at": row["decided_at"], "decision_note": row["decision_note"], "applied": applied}
 
 
 def _reason(reason, default):
