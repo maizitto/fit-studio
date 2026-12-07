@@ -32,7 +32,7 @@ def redact(value, include_gps=False, include_identifiers=False):
                     "record_fields": "records", "sample_fields": "samples"}.get(header)
         if rows_key and isinstance(value.get(rows_key), list):
             if any(not isinstance(row, list) or len(row) != len(fields) for row in value[rows_key]):
-                raise ValueError("Matrice nei dati sorgente non coerente: impossibile filtrare i campi in sicurezza.")
+                raise ValueError("Inconsistent table in the source data: fields cannot be filtered safely.")
             keep = [i for i, field in enumerate(fields)
                     if (include_gps or not is_location(field))
                     and (include_identifiers or field.lower() not in IDENTIFIERS)]
@@ -61,7 +61,7 @@ def export_workout(workout, profile="compact", include_gps=False, include_identi
 
 def build_export(workouts, profile="compact", format="json", include_gps=False, include_identifiers=False):
     if profile not in {"compact", "detailed"} or format not in {"json", "jsonl"}:
-        raise ValueError("Profilo o formato di export non valido.")
+        raise ValueError("Invalid export profile or format.")
     items = [export_workout(w, profile, include_gps, include_identifiers) for w in workouts]
     if format == "jsonl":
         text = "\n".join(json.dumps(item, ensure_ascii=False, separators=(",", ":"), allow_nan=False) for item in items) + "\n"

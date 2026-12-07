@@ -284,17 +284,17 @@ def normalize_splits(workout):
     quality["segmentation_source"] = "distance_1km"
     if any_estimated:
         quality.setdefault("warnings", []).append({"code": "estimated_splits", "level": "info",
-            "message": "Split da 1.000 m. Alcune metriche sono stimate dai lap originali; il metodo è indicato nell’export."})
+            "message": "1,000 m splits. Some metrics are estimated from the original laps; the method is described in the export."})
     if any(row[-1] is None for row in normalized):
         quality.setdefault("warnings", []).append({"code": "missing_split_times", "level": "info",
-            "message": "Tempi di alcuni split non disponibili: mancano campioni o durate dei lap sufficienti."})
+            "message": "Some split times are not available: there are not enough samples or lap durations."})
     duration = workout["session"].get("dur_s")
     if valid(duration) and all(row[-1] is not None for row in normalized):
         delta = round(sum(row[-1] for row in normalized) - duration, 3)
         quality["split_duration_delta_s"] = delta
         if abs(delta) > 1:
             quality.setdefault("warnings", []).append({"code": "split_duration_mismatch", "level": "warning",
-                "message": "La durata ricostruita degli split differisce dalla sessione; i tempi non sono stati riscalati."})
+                "message": "The rebuilt split duration differs from the session; times have not been rescaled."})
     data_quality = workout.get("data_quality")
     if isinstance(data_quality, dict):
         original["data_quality"] = copy.deepcopy(data_quality)

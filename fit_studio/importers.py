@@ -105,11 +105,11 @@ def warning(code, message, level="warning"):
 
 def validate_matrix(fields, rows, label):
     if not isinstance(fields, list) or not all(isinstance(f, str) for f in fields):
-        raise ImportProblem(f"Intestazione {label} non valida.")
+        raise ImportProblem(f"Invalid {label} header.")
     if len(fields) > 128 or len(set(fields)) != len(fields):
-        raise ImportProblem(f"Colonne {label} duplicate o troppo numerose.")
+        raise ImportProblem(f"Duplicate or too many {label} columns.")
     if not isinstance(rows, list) or any(not isinstance(r, list) or len(r) != len(fields) for r in rows):
-        raise ImportProblem(f"Le righe {label} non corrispondono alle colonne dichiarate.")
+        raise ImportProblem(f"The {label} rows do not match the declared columns.")
 
 
 def normalized_sport(value):
@@ -121,38 +121,41 @@ def finish(workout, filename, digest, source_format):
     workout = clean(workout)
     session = workout.get("session")
     if not isinstance(session, dict):
-        raise ImportProblem("Il riepilogo della sessione non è un oggetto JSON.")
+        raise ImportProblem("The session summary is not a JSON object.")
     timestamp = iso(workout.get("ts"))
     if not timestamp:
-        raise ImportProblem("Data di inizio mancante o non valida: impossibile identificare la seduta.")
+        raise ImportProblem("Missing or invalid start time: the session cannot be identified.")
     workout["ts"] = timestamp
     workout["sport"] = normalized_sport(workout.get("sport"))
+    # Only the built-in example is synthetic; an imported file cannot mark itself as example data.
+    if source_format != "demo" and isinstance(workout.get("quality"), dict):
+        workout["quality"].pop("synthetic", None)
     for fields_key, rows_key in [("lap_fields", "laps"), ("swim_set_fields", "swim_sets")]:
         if fields_key in workout or rows_key in workout:
             validate_matrix(workout.get(fields_key), workout.get(rows_key), rows_key)
     if "samples" in workout:
         sample = workout["samples"]
         if not isinstance(sample, dict):
-            raise ImportProblem("Serie temporale non valida.")
-        validate_matrix(sample.get("fields"), sample.get("rows"), "campioni")
+            raise ImportProblem("Invalid time series.")
+        validate_matrix(sample.get("fields"), sample.get("rows"), "samples")
     for key in ["dur_s", "elapsed_s", "moving_s", "dist_m", "fc_avg", "fc_max", "power_avg", "cal"]:
         if key in session:
             session[key] = finite(session[key])
             if session[key] is not None and session[key] < 0:
-                raise ImportProblem(f"Valore negativo non valido: {key}.")
+                raise ImportProblem(f"Invalid negative value: {key}.")
     quality = workout.get("quality", {})
     quality = quality if isinstance(quality, dict) else {"source_quality": quality}
     warnings = quality.get("warnings", [])
     warnings = [w for w in warnings if isinstance(w, dict) and isinstance(w.get("message"), str)] if isinstance(warnings, list) else []
     missing = [key for key in ["dur_s", "dist_m", "fc_avg"] if session.get(key) is None]
     if missing and not any(w.get("code") == "missing_metrics" for w in warnings):
-        warnings.append(warning("missing_metrics", "Alcune misure di sessione non sono disponibili; restano null nell’export.", "info"))
+        warnings.append(warning("missing_metrics", "Some session metrics are not available; they stay null in the export.", "info"))
     quality.update({"warnings": warnings, "missing_session_fields": missing,
                     "history_coverage": "imported_files_only"})
     workout["quality"] = quality
     units = workout.setdefault("metric_units", {})
     if not isinstance(units, dict):
-        raise ImportProblem("metric_units deve essere un oggetto.")
+        raise ImportProblem("metric_units must be an object.")
     units.setdefault("heart_rate", "bpm")
     units.setdefault("distance", "m")
     units.setdefault("duration", "s")
@@ -182,7 +185,7 @@ def from_messages(session, laps, records, lengths, filename, digest, source_form
     swim = sport == "swimming"
     start = parse_time(session.get("start_time"))
     if start is None:
-        raise ImportProblem("La sessione non contiene una data di inizio valida.")
+        raise ImportProblem("The session has no valid start time.")
     duration = finite(session.get("total_timer_time"))
     distance = finite(session.get("total_distance"))
     speed = first(finite(session.get("enhanced_avg_speed")), finite(session.get("avg_speed")))
@@ -228,7 +231,7 @@ def from_messages(session, laps, records, lengths, filename, digest, source_form
             out["swim_lengths"] = {"observed": len(lengths), "active": sum(l.get("length_type") == "active" for l in lengths),
                                    "idle": sum(l.get("length_type") == "idle" for l in lengths)}
         if out["swim_pool_m"] is None:
-            warnings.append(warning("unknown_pool", "Lunghezza della piscina non disponibile.", "info"))
+            warnings.append(warning("unknown_pool", "Pool length not available.", "info"))
     else:
         out["lap_fields"] = list(LAP_FIELDS)
         out["laps"] = []
@@ -270,15 +273,15 @@ def from_messages(session, laps, records, lengths, filename, digest, source_form
     gaps = sum(b - a > 30 for a, b in zip(hr_times, hr_times[1:]))
     out["quality"].update({"hr_sample_count": len(hr_times), "hr_gaps_over_30s": gaps})
     if gaps:
-        warnings.append(warning("hr_gaps", f"La serie cardiaca ha {gaps} intervalli senza campioni per più di 30 secondi."))
+        warnings.append(warning("hr_gaps", f"The heart rate series has {gaps} gaps of more than 30 seconds without samples."))
     if not rows:
-        warnings.append(warning("no_samples", "Il file contiene riepiloghi, senza una serie temporale visualizzabile.", "info"))
+        warnings.append(warning("no_samples", "The file contains summaries only, with no time series to display.", "info"))
     distances = [finite(l.get("total_distance")) for l in laps]
     if laps and all(d is not None for d in distances) and distance is not None:
         delta = round(sum(distances) - distance, 1)
         out["quality"]["lap_distance_delta_m"] = delta
         if abs(delta) > max(10, distance * .01):
-            warnings.append(warning("lap_distance_mismatch", "La somma delle distanze dei lap differisce dalla sessione."))
+            warnings.append(warning("lap_distance_mismatch", "The sum of lap distances differs from the session distance."))
     return finish(out, filename, digest, source_format)
 
 
@@ -286,11 +289,11 @@ def message_groups(data, filename, digest, source_format):
     sessions = data.get("session", [])
     sessions = sessions if isinstance(sessions, list) else [sessions]
     if not sessions or not all(isinstance(s, dict) for s in sessions):
-        raise ImportProblem("Nessuna sessione di allenamento trovata.")
+        raise ImportProblem("No workout session found.")
     laps, records, lengths = (data.get(key, []) for key in ["lap", "record", "length"])
     events = data.get("event", [])
     if any(not isinstance(group, list) or any(not isinstance(v, dict) for v in group) for group in [laps, records, lengths, events]):
-        raise ImportProblem("Messaggi lap, record o length non validi.")
+        raise ImportProblem("Invalid lap, record or length messages.")
     result = []
     for session in sessions:
         if len(sessions) == 1:
@@ -302,7 +305,7 @@ def message_groups(data, filename, digest, source_format):
             if start and not end and elapsed is not None:
                 end = start + timedelta(seconds=elapsed)
             if not start or not end or end <= start:
-                raise ImportProblem("FIT multisport: intervalli delle sessioni incompleti; nessuna fusione automatica.")
+                raise ImportProblem("Multisport FIT: session time ranges are incomplete; sessions are not merged automatically.")
             def in_session(message):
                 timestamp = parse_time(first(message.get("start_time"), message.get("timestamp")))
                 return timestamp is not None and start <= timestamp < end
@@ -316,21 +319,21 @@ def message_groups(data, filename, digest, source_format):
 
 def from_compact(source, filename, digest):
     if not isinstance(source.get("session"), dict) or not source.get("sport"):
-        raise ImportProblem("Formato JSON non riconosciuto: atteso un allenamento con sport e session.")
+        raise ImportProblem("Unrecognised JSON format: expected a workout with sport and session.")
     out = copy.deepcopy(source)
     # Avoid nesting an entire prior detailed export at every round trip.
     out.setdefault("source_data", copy.deepcopy({k: v for k, v in source.items() if k != "source_data"}))
     quality = out.get("quality") if isinstance(out.get("quality"), dict) else {}
     warnings = quality.get("warnings") if isinstance(quality.get("warnings"), list) else []
     if not out.get("metric_units", {}).get("session_pace"):
-        warnings.append(warning("unknown_pace_unit", "L’unità del passo di sessione non è dichiarata dalla fonte; non viene indovinata."))
+        warnings.append(warning("unknown_pace_unit", "The source does not declare the session pace unit; it is not guessed."))
     if source.get("v") == 1 and not source.get("metric_quality") and not source.get("quality"):
-        warnings.append(warning("legacy_zeros", "Export compatto precedente: alcuni zeri nei lap possono indicare misure mancanti."))
+        warnings.append(warning("legacy_zeros", "Older compact export: some zeros in laps may mean missing measurements."))
     if source.get("data_quality"):
         quality["source_data_quality"] = source["data_quality"]
         coverage = finite(source["data_quality"].get("hr_coverage_pct")) if isinstance(source["data_quality"], dict) else None
         if coverage is not None and coverage < 70:
-            warnings.append(warning("partial_hr", "La fonte dichiara una copertura cardiaca parziale."))
+            warnings.append(warning("partial_hr", "The source reports partial heart rate coverage."))
     quality["warnings"] = warnings
     out["quality"] = quality
     return finish(out, filename, digest, "compact_json")
@@ -344,7 +347,7 @@ def parse_json_document(document, filename, digest):
             result.extend(parse_json_document(item, filename, digest))
         return result
     if not isinstance(document, dict):
-        raise ImportProblem("Il JSON deve contenere un allenamento o una lista di allenamenti.")
+        raise ImportProblem("The JSON must contain a workout or a list of workouts.")
     if isinstance(document.get("workouts"), list):
         return parse_json_document(document["workouts"], filename, digest)
     if isinstance(document.get("session_summary"), dict):
@@ -365,17 +368,17 @@ def parse_upload(data: bytes, filename: str):
         except ImportProblem:
             raise
         except Exception as error:
-            raise ImportProblem("FIT non leggibile o controllo CRC fallito. Il file originale non viene modificato.") from error
+            raise ImportProblem("Unreadable FIT file or CRC check failed. The original file is not modified.") from error
     if suffix not in {".json", ".jsonl", ".ndjson"}:
-        raise ImportProblem("Formato non supportato. Scegli file .fit, .json o .jsonl.")
+        raise ImportProblem("Unsupported format. Choose .fit, .json or .jsonl files.")
     try:
         text = data.decode("utf-8-sig")
         document = [json.loads(line) for line in text.splitlines() if line.strip()] if suffix in {".jsonl", ".ndjson"} else json.loads(text)
         result = parse_json_document(document, filename, digest)
         if not result:
-            raise ImportProblem("Il file non contiene allenamenti.")
+            raise ImportProblem("The file contains no workouts.")
         return result
     except ImportProblem:
         raise
     except (ValueError, TypeError, KeyError, AttributeError, RecursionError) as error:
-        raise ImportProblem("JSON non valido o struttura non supportata. Nessun dato del file è stato importato.") from error
+        raise ImportProblem("Invalid JSON or unsupported structure. No data from the file was imported.") from error

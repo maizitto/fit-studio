@@ -1,100 +1,100 @@
 # FIT Studio
 
-A local dashboard for importing workout files, inspecting the data, and exporting structured JSON for AI analysis.
+**Your training history on your own computer. Your AI assistant can read it and suggest changes to your plan. Nothing changes until you approve.**
 
-For about a year, I have been using my own export workflow to turn my workouts into structured data and have AI analyze my training. I decided to connect that workflow to a simple dashboard, so people who do not want to work with scripts can use it too.
+<img src="preview.jpg?raw=true" alt="FIT Studio: an assistant's suggested plan change waiting for approval" width="1200">
 
-The dashboard is new; it builds on that existing export workflow. Import your files, check the sessions and splits, then take the exported data to the AI assistant you already use.
+*Screenshot with synthetic example data.*
 
-<img src="preview.jpg?raw=true" alt="FIT Studio dashboard" width="1200">
+FIT Studio imports FIT and JSON workout files into a local library. It shows each session's data and splits, and it keeps your goal, your training plan and a training diary. An AI assistant such as Claude Desktop connects over [MCP](https://modelcontextprotocol.io). It can read all of this, but it cannot edit it: it can only **propose** a change, with a reason and the workouts it is based on. You review the before/after in the dashboard and approve or reject it. Every accepted change is kept as a new version.
 
-*The screenshot uses synthetic example workouts. The current interface is in Italian.*
+## Try it in two minutes
 
-## Getting started
+You need **Python 3.11 or later** ([python.org](https://www.python.org/downloads/)).
 
-You need **Python 3.10 or later**. You can install it from [python.org](https://www.python.org/downloads/).
+**macOS**: download the repository (**Code → Download ZIP**), extract it and double-click **`start.command`**. The first launch installs what it needs; the browser opens at <http://127.0.0.1:8765>.
 
-### macOS
-
-1. Download this repository using **Code → Download ZIP**, then extract it.
-2. Double-click **`start.command`**. The first launch creates a virtual environment and installs the dependencies.
-3. Your browser opens at [http://127.0.0.1:8765](http://127.0.0.1:8765).
-
-The terminal stays open while the app is running. Press **Ctrl+C** to stop it.
-
-### Manual setup
-
-macOS or Linux:
+**Any system**:
 
 ```bash
 git clone https://github.com/maizitto/fit-studio.git
 cd fit-studio
 python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m pip install -r requirements.txt   # Windows: .venv\Scripts\python
 .venv/bin/python run.py
 ```
 
-Windows, from the extracted project folder:
+Then click **Load example**. You get synthetic workouts, a goal, a four-session plan and one suggestion from an "example assistant". Open **Plan**, compare before and after, tick *I have reviewed these changes*, and approve or reject.
 
-```powershell
-py -3 -m venv .venv
-.venv\Scripts\python -m pip install -r requirements.txt
-.venv\Scripts\python run.py
+## What it does
+
+- **Library.** Import FIT, JSON or JSONL files or whole folders. The original files are stored byte for byte next to the parsed data, so you can always download them again. Re-importing the same file does nothing.
+- **Workout detail.** Heart rate, pace or speed and power over time, 1 km splits, laps, and data-quality notes. Missing values stay missing; they are never filled in.
+- **Comparable sessions.** For each workout, earlier sessions of the same sport within ±15% of its distance, each with the reason it was chosen and the pace and heart-rate differences.
+- **Goal and plan.** Edit them yourself, or review an assistant's suggestions. Each change records who made it and why.
+- **Diary.** Write down a question ("Is my heart rate lower at the same effort than in October?"), attach workouts as evidence, and close it with your own conclusion.
+- **Export.** Compact or detailed JSON/JSONL for any AI tool. GPS coordinates and device identifiers are excluded unless you include them.
+
+## Connect your AI assistant (MCP)
+
+The **Plan** page shows the exact configuration for your computer, with a copy button. For Claude Desktop, add it to `claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "fit-studio": {
+      "command": "/path/to/fit-studio/.venv/bin/python",
+      "args": ["/path/to/fit-studio/run.py", "--mcp"]
+    }
+  }
+}
 ```
 
-There is no JavaScript build step. To use another port, add `--port 8766`. Add `--no-browser` to start the server without opening a browser tab.
+For Claude Code: `claude mcp add fit-studio -- /path/to/fit-studio/.venv/bin/python /path/to/fit-studio/run.py --mcp`
 
-## Using the dashboard
-
-- **Importa file**: import one or more FIT, JSON, or JSONL files. **Scegli cartella** imports a folder. Drag and drop also works.
-- Filter sessions by sport, date, or text. The overview shows distance per session and active time per sport. Open a session for heart rate, pace/speed, power, splits, and data-quality notes.
-- Select sessions and open **Esporta**. Choose a compact or detailed export, preview its contents, and download JSON or JSONL.
-- **Carica esempio** loads six synthetic workouts so you can try the app without your own files.
-
-## Supported data
-
-- FIT activity files, with CRC validation. Multisport files are separated when their session boundaries can be identified.
-- Compact HealthKitExporter JSON and `fit-recap` archives containing a `workouts` array.
-- Earlier HealthKitExporter JSON with `session_summary` / `laps_summary`, or `session` / `lap` / `record`, including BotField values.
-- FIT Studio archives and JSONL/NDJSON files with one workout per line.
-
-Duplicate detection uses sport, start time, distance, and active duration. Similar workouts are not automatically merged. A malformed file does not stop the other files in a batch; each individual file is imported atomically.
-
-Limits: **32 MB per file**, **5,000 sessions**, and approximately **160 MB of decoded JSON per running server**.
-
-## Structured exports
-
-| Profile | Contents |
+| Tool | What the assistant gets |
 | --- | --- |
-| **Compact for AI** | Session summaries, splits or swim laps, units, provenance, and quality information. |
-| **Detailed** | Adds available sample series and decoded source data. For FIT, this includes session, lap, record, length, and timer-event messages; it is not a replacement for the original FIT file. |
+| `list_workouts`, `get_workout` | Sessions and their splits, without GPS or identifiers |
+| `get_training_context` | Current goal and plan with their versions |
+| `get_comparable_workouts` | Earlier similar sessions, with reasons |
+| `list_diary_questions` | Your questions, evidence and conclusions |
+| `propose_change` | Suggests a new goal or plan; it waits for your approval |
+| `get_proposal` | Whether a suggestion was approved, rejected or became outdated |
 
-JSON uses an archive with a `workouts` array. JSONL contains one workout per line. The schemas are identified as `fit-studio/archive/1` and `fit-studio/workout/1`.
+If you edit the plan while a suggestion is open, that suggestion becomes outdated: approving it can never overwrite a newer version. Suggestions expire after 72 hours. Set `FIT_STUDIO_MCP_READ_ONLY=1` to remove `propose_change` entirely.
 
-Known identifiers and GPS coordinates are excluded by default. You can include them explicitly. This filter does not anonymize the remaining workout dates, measurements, or unrecognized text fields.
+The approval step limits what the assistant can do **through FIT Studio's MCP tools**. It is not a sandbox. Any program running as your user can call the local dashboard or open the library file. That includes an assistant that can also run shell commands or edit files. Only give those broader permissions to assistants you trust.
 
-### Splits and missing data
+## Your data
 
-- Running, cycling, walking, and hiking use **1,000 m splits plus the final remainder**. For example, 6,420 m becomes six 1,000 m splits and one 420 m split.
-- Split timing uses cumulative-distance boundaries, interpolated between samples. Coherent FIT timer events exclude pauses. When only source-lap summaries are usable, timing and averages can be apportioned across the overlapping distance; these estimates are identified in `split_quality`.
-- Session averages alone never generate split times. Maxima and elevation gains are not apportioned proportionally. Original lap summaries remain available in the detailed export.
-- Swimming retains the source's laps or sets. Missing pool length and unknown recovery times stay unknown.
-- Missing measurements remain `null`. Older compact files may already use zero for missing values; the importer flags that ambiguity.
-- Units and source limitations travel with the data. The app does not invent heart-rate zones, readiness scores, or physiological drift metrics.
+- Everything stays in one SQLite file, `~/.fit-studio/library.sqlite3`, readable only by your user account. Use `--data-dir` or `FIT_STUDIO_DATA` to put it somewhere else.
+- The dashboard listens only on `127.0.0.1`. There is no account, no telemetry, and FIT Studio itself never calls an AI service: the assistant you connect does.
+- Data you let an assistant read goes to that assistant's provider under their terms.
+- FIT Studio shows data; it is not medical advice.
 
-## Local storage
+Limits: 32 MB per file, 20,000 workouts per library.
 
-The first launch downloads Python dependencies. During use, files are processed on your computer; the dashboard has no telemetry or external AI calls. The server listens only on `127.0.0.1`.
+## Options
 
-**The library is held in memory.** Refreshing the page keeps it, but stopping or restarting the server clears it. Export and reimport an archive to keep your work. Imported source files are never modified.
+`run.py --port 8766` uses another port, `--no-browser` does not open a tab, `--data-dir PATH` picks the library folder, and `--mcp` starts the MCP server on stdio instead of the dashboard.
 
-This public app runs independently of the original iOS app and private coaching setup.
+## Supported files
+
+- FIT activity files, with CRC validation. Multisport files are split when session boundaries are clear.
+- HealthKitExporter JSON (compact and earlier formats) and `fit-recap` archives.
+- FIT Studio archives and JSONL with one workout per line.
+
+Splits are 1,000 m plus the final remainder, timed from cumulative distance and excluding pauses when the FIT timer events allow it. Swimming keeps the source's laps. Estimated values are marked in `split_quality`.
 
 ## Tests
 
 ```bash
-python -m pip install -r requirements-dev.txt
-python -m unittest discover -s tests -v
+.venv/bin/python -m pip install -r requirements-dev.txt
+.venv/bin/python -m unittest discover -s tests -v
 ```
 
-The tests use synthetic data, including a CRC-valid binary FIT fixture. They cover imports, kilometre boundaries, pauses, missing measurements, multisport separation, duplicates, export/reimport, identifier filtering, and API access checks.
+The tests use synthetic data only. They cover imports, splits, persistence, the approval rules, the diary and a real MCP client over stdio.
+
+## License
+
+[Apache-2.0](LICENSE)

@@ -12,6 +12,8 @@ def demo_workouts():
         ("running", "2026-11-04T11:05:00Z", 6420, 2220, 137, 235, 6),
         ("running", "2026-11-02T08:00:00Z", 14500, 4920, 143, 248, 14),
         ("swimming", "2026-10-31T16:20:00Z", 1500, 2100, None, None, 5),
+        # Comparable to the 8 Nov run (same sport, distance within 15%), so the demo shows a comparison.
+        ("running", "2026-10-25T08:20:00Z", 9600, 3170, 152, 244, 10),
     ]
     result = []
     for n, (sport, ts, dist, duration, hr, power, count) in enumerate(specs):
@@ -25,7 +27,7 @@ def demo_workouts():
             "metric_units": {"session_pace": "min/100m" if swim else "min/km", "cadence": "rpm" if sport == "cycling" else "steps/min"},
             "quality": {"warnings": [], "synthetic": True, "segmentation_source": "synthetic_example"}}
         if n == 3:
-            item["quality"]["warnings"].append({"code": "partial_hr", "level": "warning", "message": "Esempio di copertura cardiaca parziale: 64% del tempo attivo."})
+            item["quality"]["warnings"].append({"code": "partial_hr", "level": "warning", "message": "Example of partial heart rate coverage: 64% of active time."})
             item["data_quality"] = {"hr_coverage_pct": 64}
         if swim:
             item["swim_pool_m"] = 25
@@ -53,5 +55,40 @@ def demo_workouts():
                 round(dist / duration * (1 + math.sin(i * .18) * .06), 3),
                 86 if sport == "cycling" else (171 if sport == "running" else None),
                 round(dist * fraction, 1), None if swim else round(110 + math.sin(i * .04) * 12, 1), None, None])
-        result.append(finish(item, "esempio-sintetico.json", f"demo-{n}", "demo"))
+        result.append(finish(item, "synthetic-example.json", f"demo-{n}", "demo"))
     return result
+
+
+DEMO_AUTHOR = "example assistant (synthetic demo)"
+
+
+def seed_demo_context(context, workout_ids, today=None):
+    """Give an empty goal/plan a synthetic example with one pending suggestion.
+
+    Never touches an existing goal or plan: the example is only for a fresh library.
+    """
+    from datetime import date, timedelta
+
+    if context.current("goal") or context.current("plan"):
+        return False
+    start = (today or date.today()) + timedelta(days=1)
+
+    def day(offset):
+        return (start + timedelta(days=offset)).isoformat()
+
+    context.save("goal", 0, {"title": "Run a 10K under 50 minutes", "target_date": day(70), "weekly_hours": 4,
+                              "notes": "Example goal created by the synthetic demo."}, "Example goal")
+    plan = {"sessions": [
+        {"date": day(0), "sport": "running", "minutes": 40, "description": "Easy run"},
+        {"date": day(2), "sport": "running", "minutes": 55, "description": "Tempo 3 x 10 min"},
+        {"date": day(3), "sport": "swimming", "minutes": 40, "description": "Technique"},
+        {"date": day(5), "sport": "running", "minutes": 80, "description": "Long run"},
+    ]}
+    context.save("plan", 0, plan, "Example plan")
+    suggested = {"sessions": [dict(s) for s in plan["sessions"]]}
+    suggested["sessions"][1].update(minutes=45, description="Tempo 3 x 8 min")
+    suggested["sessions"].append({"date": day(6), "sport": "cycling", "minutes": 45, "description": "Recovery spin"})
+    context.propose("plan", 1, suggested,
+                    "Heart rate stayed high in the last long run. Shorten the tempo session and add an easy spin "
+                    "instead of more running.", DEMO_AUTHOR, evidence=list(workout_ids)[:2])
+    return True

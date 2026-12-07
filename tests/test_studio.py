@@ -1,9 +1,11 @@
 """Portable synthetic regressions; no private FIT files, network or personal archive."""
 import copy
 import json
+import os
 from pathlib import Path
 import struct
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -12,6 +14,7 @@ from fit_studio.app import create_app
 from fit_studio.demo import demo_workouts
 from fit_studio.exports import build_export
 from fit_studio.importers import ImportProblem, parse_upload, pace
+from fit_studio.store import LibraryStore
 
 
 def compact(**changes):
@@ -182,8 +185,45 @@ class ExportTests(unittest.TestCase):
 
 class ApiTests(unittest.TestCase):
     def setUp(self):
-        self.client = TestClient(create_app())
+        self.data_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.data_dir.cleanup)
+        self.client = self.start()
         self.headers = {"X-Fit-Studio": "1"}
+
+    def start(self):
+        app = create_app(self.data_dir.name)
+        self.addCleanup(app.state.store.close)
+        return TestClient(app, base_url="http://127.0.0.1")
+
+    def test_library_survives_a_restart_and_keeps_the_original_bytes(self):
+        body = json.dumps(compact()).encode()
+        workout_id = self.client.post("/api/import?filename=../run.json", content=body, headers=self.headers).json()["added"][0]
+        restarted = self.start()
+        self.assertEqual([w["id"] for w in restarted.get("/api/workouts").json()["workouts"]], [workout_id])
+        original = restarted.get(f"/api/workouts/{workout_id}/source")
+        self.assertEqual(original.content, body)
+        self.assertIn("filename*=UTF-8''run.json", original.headers["content-disposition"])
+        self.assertEqual(restarted.get("/api/status").json()["library"]["original_files"], 1)
+
+    def test_deleting_the_last_workout_of_a_file_removes_the_original(self):
+        body = json.dumps(compact()).encode()
+        workout_id = self.client.post("/api/import?filename=run.json", content=body, headers=self.headers).json()["added"][0]
+        self.client.delete(f"/api/workouts/{workout_id}", headers=self.headers)
+        self.assertEqual(self.client.get("/api/status").json()["library"],
+                         {"workouts": 0, "original_files": 0, "original_bytes": 0})
+        self.assertEqual(self.client.get(f"/api/workouts/{workout_id}/source").status_code, 404)
+
+    def test_synthetic_demo_has_no_original_file(self):
+        workout_id = self.client.post("/api/demo", headers=self.headers).json()["added"][0]
+        self.assertEqual(self.client.get(f"/api/workouts/{workout_id}/source").status_code, 404)
+
+    def test_library_file_is_private_and_newer_schema_is_refused(self):
+        store = LibraryStore(self.data_dir.name)
+        self.addCleanup(store.close)
+        self.assertEqual(os.stat(store.path).st_mode & 0o777, 0o600)
+        store.db.execute("PRAGMA user_version=99")
+        with self.assertRaises(RuntimeError):
+            LibraryStore(self.data_dir.name)
 
     def test_real_user_journey_import_duplicate_inspect_preview_export_reimport(self):
         body = json.dumps(compact()).encode()
@@ -212,15 +252,27 @@ class ApiTests(unittest.TestCase):
     def test_demo_is_explicit_synthetic_and_idempotent(self):
         self.assertEqual(len(self.client.get("/api/workouts").json()["workouts"]), 0)
         first = self.client.post("/api/demo", headers=self.headers)
-        self.assertEqual(len(first.json()["added"]), 6)
+        self.assertEqual(len(first.json()["added"]), 7)
         second = self.client.post("/api/demo", headers=self.headers)
-        self.assertEqual(second.json()["duplicates"], 6)
+        self.assertEqual(second.json()["duplicates"], 7)
         self.assertTrue(all(w["quality"]["synthetic"] for w in self.client.get("/api/workouts").json()["workouts"]))
+
+    def test_imported_file_cannot_pose_as_example_and_large_bodies_are_refused(self):
+        doc = {"sport": "running", "ts": "2026-03-01T07:00:00Z", "session": {"dist_m": 5000, "dur_s": 1500},
+               "quality": {"synthetic": True, "warnings": []}}
+        added = self.client.post("/api/import?filename=fake.json", content=json.dumps(doc).encode(), headers=self.headers).json()
+        workout = self.client.get(f"/api/workouts/{added['added'][0]}").json()
+        self.assertNotIn("synthetic", workout["quality"])
+        huge = json.dumps({"base_version": 0, "content": {"title": "x" * (1024 * 1024)}})
+        self.assertEqual(self.client.put("/api/context/goal", content=huge, headers=self.headers).status_code, 413)
 
     def test_cross_origin_and_requests_without_local_header_are_rejected(self):
         self.assertEqual(self.client.post("/api/demo").status_code, 403)
         self.assertEqual(self.client.post("/api/demo", headers={**self.headers, "Origin": "https://untrusted.example"}).status_code, 403)
-        self.assertEqual(self.client.post("/api/demo", headers={**self.headers, "Origin": "http://testserver"}).status_code, 200)
+        self.assertEqual(self.client.post("/api/demo", headers={**self.headers, "Origin": "http://127.0.0.1"}).status_code, 200)
+        # DNS rebinding: any host name other than the loopback ones is refused, reads included.
+        for host in ["testserver", "rebind.example"]:
+            self.assertEqual(self.client.get("/api/workouts", headers={"Host": host}).status_code, 400)
 
     def test_empty_export_missing_id_and_bad_options(self):
         for body in [{"ids": []}, {"ids": ["missing"]}, {"ids": [12]}]:
