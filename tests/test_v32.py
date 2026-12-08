@@ -27,7 +27,7 @@ from fit_studio.importers import ImportProblem, from_messages  # noqa: E402
 from fit_studio.ingest import import_archive  # noqa: E402
 from fit_studio.load import training_load  # noqa: E402
 from fit_studio.planexport import plan_calendar, workout_fit  # noqa: E402
-from fit_studio.records import best_distances, fill_cache, new_records, workout_records  # noqa: E402
+from fit_studio.records import METHOD, best_distances, fill_cache, new_records, workout_records  # noqa: E402
 from fit_studio.splits import active_intervals  # noqa: E402
 from fit_studio.store import GearProblem, LibraryStore  # noqa: E402
 from fit_studio.training import SPORT_ALIASES  # noqa: E402
@@ -136,7 +136,7 @@ class AppleHealthTests(unittest.TestCase):
         self.assertEqual(active_intervals(workout, session["elapsed_s"]), [(0.0, 900.0), (1020.0, 1920.0)])
         self.assertEqual(workout["provenance"]["import_format"], "apple_health")
         # The heart-rate spike (230 bpm) is left out of analysis.
-        self.assertEqual(self.store.cached_bests(2)[0]["bests"]["clean"]["hr_spikes"], 1)
+        self.assertEqual(self.store.cached_bests(METHOD)[0]["bests"]["clean"]["hr_spikes"], 1)
 
     def test_original_reimports_as_the_same_workout(self):
         added = import_archive(self.store, self.write(apple_export()))["added"]
@@ -331,6 +331,14 @@ class AnalysisTests(unittest.TestCase):
         self.assertAlmostEqual(result["pct"], 6.7, delta=0.3)
         self.assertEqual((result["first_half"]["bpm"], result["second_half"]["bpm"], result["analysed_minutes"]), (140, 150, 50))
         self.assertIsNone(decoupling(run(T0, 30, 300)))  # too short
+        # A tempo finish is not a steady effort: no decoupling rather than a misleading number.
+        tempo = run(T0, 60, 300)
+        fields = tempo["samples"]["fields"]
+        ti, si = fields.index("t_s"), fields.index("speed_mps")
+        for row in tempo["samples"]["rows"]:
+            if row[ti] >= 2100:
+                row[si] *= 1.25
+        self.assertIsNone(decoupling(tempo))
 
     def test_histogram_holds_values_between_sparse_rows(self):
         workout = run(T0, 2, 300, hr=lambda t: 150 if t % 5 == 0 else None)

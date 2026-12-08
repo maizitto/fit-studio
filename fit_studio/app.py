@@ -1,6 +1,7 @@
 """Loopback-only API over the persistent local library."""
 from __future__ import annotations
 
+import asyncio
 import json
 import mimetypes
 import os
@@ -8,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from datetime import date, datetime
 from pathlib import Path
 from urllib.parse import quote, urlparse
@@ -30,8 +32,10 @@ from .heatmap import heatmap
 from .importers import ImportProblem
 from .ingest import after_import, import_archive, import_bytes
 from .load import training_load
+from .mcp_http import DEFAULT_PORT as MCP_HTTP_PORT, HttpMcp, ensure_token, rotate_token
 from .pack import HEADINGS, build_pack, to_markdown
 from .planexport import plan_calendar, workouts_zip
+from .sandbox import MARKER as SANDBOX_MARKER, paths as sandbox_paths, tour as sandbox_tour
 from .records import cached, efficiency, fill_cache, records, workout_records
 from .splits import SplitProblem, custom_splits
 from .store import MAX_WORKOUTS, BackupProblem, FeelProblem, GearProblem, LibraryFull, LibraryStore, default_data_dir
@@ -48,7 +52,21 @@ MAX_BACKUP_BYTES = 2 * 1024 * 1024 * 1024
 MAX_ARCHIVE_BYTES = 8 * 1024 * 1024 * 1024
 MAX_JSON_BYTES = 1024 * 1024
 LOCAL_HOSTS = ["127.0.0.1", "localhost", "[::1]"]
+# In a container the servers listen on all of the container's interfaces; publish ports on the host's loopback only.
+LISTEN_HOST = "0.0.0.0" if os.environ.get("FIT_STUDIO_CONTAINER") == "1" else "127.0.0.1"  # noqa: S104
 mimetypes.add_type("application/manifest+json", ".webmanifest")
+
+
+def open_folder(folder: Path) -> dict:
+    """Open a folder in Finder, Explorer or the desktop's file manager."""
+    folder_text = str(folder)
+    command = (["open", folder_text] if sys.platform == "darwin" else ["explorer", folder_text] if os.name == "nt"
+               else ["xdg-open", folder_text])
+    try:
+        subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # noqa: S603 - fixed program, own folder
+    except OSError:
+        raise HTTPException(501, "Cannot open a file manager on this computer.") from None
+    return {"opened": folder_text}
 
 
 def _quietly(function, *args):
@@ -67,9 +85,11 @@ def default_inbox(store: LibraryStore) -> Path:
     return store.data_dir / "Inbox"
 
 
-def create_app(data_dir: Path | str | None = None, watch: Path | str | None = None, inbox: bool = False) -> FastAPI:
+def create_app(data_dir: Path | str | None = None, watch: Path | str | None = None, inbox: bool = False,
+               mcp_http: bool = False) -> FastAPI:
     """watch: a folder given on the command line, for this run only. inbox: watch the folder saved in
-    settings, or the default inbox (created if missing), unless the athlete turned watching off."""
+    settings, or the default inbox (created if missing), unless the athlete turned watching off.
+    mcp_http: start the MCP server over HTTP if the athlete turned it on in Settings."""
     app = FastAPI(title="FIT Studio", docs_url=None, redoc_url=None, openapi_url=None)
     store = LibraryStore(data_dir)
     app.state.store = store
@@ -97,6 +117,9 @@ def create_app(data_dir: Path | str | None = None, watch: Path | str | None = No
                 start_watching(folder, "default")
         except (ValueError, OSError):
             app.state.watcher = None  # reported in the dashboard: the saved folder is missing
+    app.state.mcp_http = HttpMcp(store.data_dir, host=LISTEN_HOST)
+    if mcp_http and store.setting("mcp_http_enabled", False):
+        app.state.mcp_http.start(store.setting("mcp_http_port", MCP_HTTP_PORT), store.setting("mcp_http_read_only", False))
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOCAL_HOSTS)
     # Best efforts for workouts imported by an older version, computed once in the background.
     threading.Thread(target=_quietly, args=(fill_cache, store), name="fit-studio-bests", daemon=True).start()
@@ -131,8 +154,56 @@ def create_app(data_dir: Path | str | None = None, watch: Path | str | None = No
             args += ["--data-dir", str(store.data_dir)]
         return {"name": "FIT Studio", "version": __version__, "storage": "sqlite",
                 "network": "loopback", "library": store.stats(), "data_dir": str(store.data_dir),
-                "mcp": {"command": sys.executable, "args": args},
+                "mcp": {"command": sys.executable, "args": args}, "sandbox": bool(store.setting("sandbox", False)),
                 "watch": app.state.watcher.state if app.state.watcher else None}
+
+    # -- Assistants: MCP over stdio (a command) or HTTP (a URL) ------------------------
+
+    def connect_info() -> dict:
+        http = app.state.mcp_http
+        token = ensure_token(store)
+        port = http.port if http.running else store.setting("mcp_http_port", MCP_HTTP_PORT)
+        base = f"http://127.0.0.1:{port}"
+        return {"stdio": status()["mcp"],
+                "http": {"enabled": bool(store.setting("mcp_http_enabled", False)), "running": http.running,
+                         "error": http.error, "port": port, "read_only": bool(store.setting("mcp_http_read_only", False)),
+                         "url": f"{base}/mcp", "url_with_token": f"{base}/{token}/mcp", "token": token,
+                         "container": LISTEN_HOST != "127.0.0.1"}}
+
+    @app.get("/api/connect")
+    def connect():
+        return connect_info()
+
+    @app.put("/api/connect/http")
+    async def connect_http(request: Request):
+        body = await json_body(request)
+        enabled, read_only = body.get("enabled"), body.get("read_only", False)
+        port = body.get("port", store.setting("mcp_http_port", MCP_HTTP_PORT))
+        if not isinstance(enabled, bool) or not isinstance(read_only, bool):
+            raise HTTPException(422, "enabled and read_only must be true or false.")
+        if isinstance(port, bool) or not isinstance(port, int) or not 1024 <= port <= 65535 or port == request.url.port:
+            raise HTTPException(422, "Choose a port between 1024 and 65535, other than the dashboard's.")
+        http = app.state.mcp_http
+        if enabled:
+            await asyncio.to_thread(http.start, port, read_only)
+            deadline = time.monotonic() + 5
+            while not http.running and not http.error and time.monotonic() < deadline:
+                await asyncio.sleep(0.05)
+            if not http.running:
+                error = http.error
+                await asyncio.to_thread(http.stop)
+                raise HTTPException(409, error or "The HTTP server did not start.")
+        else:
+            await asyncio.to_thread(http.stop)
+        store.set_setting("mcp_http_enabled", enabled)
+        store.set_setting("mcp_http_read_only", read_only)
+        store.set_setting("mcp_http_port", port)
+        return connect_info()
+
+    @app.post("/api/connect/token")
+    def connect_token():
+        rotate_token(store)
+        return connect_info()
 
     # -- Watched folder ------------------------------------------------------------
 
@@ -193,14 +264,37 @@ def create_app(data_dir: Path | str | None = None, watch: Path | str | None = No
         """Open the watched folder in Finder, Explorer or the desktop's file manager."""
         if not app.state.watcher:
             raise HTTPException(409, "No folder is being watched.")
-        folder = str(app.state.watcher.folder)
-        command = (["open", folder] if sys.platform == "darwin" else ["explorer", folder] if os.name == "nt"
-                   else ["xdg-open", folder])
+        return open_folder(app.state.watcher.folder)
+
+    # -- Sandbox: a practice library with a guided tour (sandbox.py) ------------------
+
+    def sandbox_folders() -> dict[str, Path]:
+        root = store.data_dir.parent
+        if not store.setting("sandbox", False) or not (root / SANDBOX_MARKER).exists():
+            raise HTTPException(404, "This library is not a sandbox.")
+        return sandbox_paths(root)
+
+    @app.get("/api/sandbox")
+    def sandbox_state():
+        folders = sandbox_folders()
+        return {**sandbox_tour(store, app.state.context), "folders": {k: str(v) for k, v in folders.items()},
+                "samples": sorted(p.name for p in folders["samples"].iterdir() if not p.name.startswith("."))}
+
+    @app.post("/api/sandbox/reveal/{which}")
+    def sandbox_reveal(which: str):
+        folders = sandbox_folders()
+        if which not in {"inbox", "samples", "root"}:
+            raise HTTPException(404, "Unknown folder.")
+        return open_folder(folders[which])
+
+    @app.post("/api/sandbox/assistant")
+    async def sandbox_assistant():
+        folders = sandbox_folders()
+        from .example_assistant import run as run_example
         try:
-            subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # noqa: S603 - fixed program, own folder
-        except OSError:
-            raise HTTPException(501, "Cannot open a file manager on this computer.") from None
-        return {"opened": folder}
+            return await asyncio.to_thread(run_example, folders["library"])
+        except Exception as error:  # noqa: BLE001 - shown to the athlete; the sandbox must not crash
+            raise HTTPException(500, f"The example assistant stopped: {error}") from None
 
     @app.get("/api/workouts")
     def workouts():

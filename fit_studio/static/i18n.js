@@ -418,6 +418,104 @@
     "Some split times are not available: there are not enough samples or lap durations.": "Alcuni tempi dei parziali non sono disponibili: mancano campioni o durate dei lap.",
     "The rebuilt split duration differs from the session; times have not been rescaled.": "La durata ricostruita dei parziali differisce dalla sessione; i tempi non sono stati riscalati.",
   });
+  // 3.3: connecting assistants, sandbox tour
+  Object.assign(IT, {
+    "Claude, ChatGPT, Codex, OpenCode, Gemini, LM Studio or any MCP client, with any model, OpenRouter and local models included. The assistant can read your workouts, goal and plan, and propose changes. GPS coordinates and known identifiers are left out. Only connect assistants you trust with your training data.":
+      "Claude, ChatGPT, Codex, OpenCode, Gemini, LM Studio o qualsiasi client MCP, con qualsiasi modello, anche via OpenRouter o in locale. L'assistente legge allenamenti, obiettivo e piano e può proporre modifiche. Coordinate GPS e identificativi noti restano fuori. Collega solo assistenti a cui affideresti i tuoi dati di allenamento.",
+    "Your assistant": "Il tuo assistente", "Copy": "Copia", "Copied.": "Copiato.", "Stop": "Ferma",
+    "Serving MCP at {url}": "MCP attivo su {url}", "read only": "sola lettura", "Read only (no suggestions)": "Sola lettura (niente proposte)",
+    "New token": "Nuovo token", "Start the HTTP server": "Avvia il server HTTP", "The HTTP server is off.": "Il server HTTP è spento.",
+    "HTTP server running.": "Server HTTP attivo.", "HTTP server stopped.": "Server HTTP fermato.", "New token made.": "Nuovo token creato.",
+    "Port {port} on this computer only. Every request needs the token; a new token locks out every client that has the old one. Starts again with FIT Studio while turned on.":
+      "Porta {port}, solo su questo computer. Ogni richiesta richiede il token; un nuovo token esclude tutti i client che hanno il vecchio. Riparte con FIT Studio finché è acceso.",
+    "The client starts FIT Studio's MCP server itself when it needs it: the dashboard does not have to be open.":
+      "Il client avvia da solo il server MCP di FIT Studio quando serve: la dashboard non deve essere aperta.",
+    "For clients that take a URL instead of a command. Give them the address and the token as a Bearer header, or the address with the token inside if they take only a URL.":
+      "Per i client che vogliono un URL invece di un comando. Dai l'indirizzo e il token come header Bearer, oppure l'indirizzo con il token dentro se accettano solo un URL.",
+    "Open WebUI in Docker: use host.docker.internal instead of 127.0.0.1 (Admin settings → External tools → MCP, Streamable HTTP, Bearer key).":
+      "Open WebUI in Docker: usa host.docker.internal al posto di 127.0.0.1 (Impostazioni admin → Strumenti esterni → MCP, Streamable HTTP, chiave Bearer).",
+    "Address and header": "Indirizzo e header", "Address with the token": "Indirizzo con il token", "Tunnel command": "Comando del tunnel", "Connector address": "Indirizzo del connettore",
+    "Simplest, every plan: copy the context pack (Export page) and paste it into a chat. ChatGPT reads it; it cannot propose changes here, and you copy any change into the plan yourself.":
+      "Il modo più semplice, con qualsiasi piano: copia il context pack (pagina Esporta) e incollalo in una chat. ChatGPT lo legge; non può proporre modifiche qui, e le modifiche al piano le riporti tu.",
+    "Advanced: connect ChatGPT directly": "Avanzato: collegare ChatGPT direttamente",
+    "ChatGPT connects only to servers on the internet (HTTPS), on paid plans, as a custom connector or app; the menu has changed name more than once. FIT Studio stays on this computer, so you need a tunnel that you start and stop yourself:":
+      "ChatGPT si collega solo a server su internet (HTTPS), nei piani a pagamento, come connettore o app personalizzata; il menu ha cambiato nome più di una volta. FIT Studio resta su questo computer, quindi serve un tunnel che avvii e fermi tu:",
+    "Start the HTTP server here (read only is a good idea).": "Avvia qui il server HTTP (meglio in sola lettura).",
+    "Run a tunnel to it, for example:": "Apri un tunnel verso di esso, per esempio:",
+    "In ChatGPT add a custom MCP connector with the tunnel's https address followed by the token path, and no authentication:":
+      "In ChatGPT aggiungi un connettore MCP personalizzato con l'indirizzo https del tunnel seguito dal percorso con il token, senza autenticazione:",
+    "When you are done, stop the tunnel and press New token.": "Quando hai finito, ferma il tunnel e premi Nuovo token.",
+    "While the tunnel runs, anyone with this address can read your training summaries, and they pass through the tunnel provider and OpenAI. GPS and identifiers are never included.":
+      "Finché il tunnel è attivo, chiunque abbia questo indirizzo può leggere i riepiloghi dei tuoi allenamenti, che passano dal fornitore del tunnel e da OpenAI. GPS e identificativi non sono mai inclusi.",
+    "Make a new token? Clients using the old one stop working until you give them the new address.": "Creare un nuovo token? I client con quello vecchio smettono di funzionare finché non dai loro il nuovo indirizzo.",
+    "Settings → Developer → Edit Config (claude_desktop_config.json), then restart Claude.": "Impostazioni → Sviluppatore → Modifica configurazione (claude_desktop_config.json), poi riavvia Claude.",
+    "Run in a terminal:": "Esegui in un terminale:", "Add to ~/.codex/config.toml:": "Aggiungi a ~/.codex/config.toml:",
+    "Add to opencode.json (project) or ~/.config/opencode/opencode.json. Works with any model OpenCode reaches, OpenRouter included.":
+      "Aggiungi a opencode.json (progetto) o a ~/.config/opencode/opencode.json. Funziona con qualsiasi modello raggiungibile da OpenCode, OpenRouter compreso.",
+    "Add to ~/.gemini/settings.json:": "Aggiungi a ~/.gemini/settings.json:", "Add to ~/.cursor/mcp.json:": "Aggiungi a ~/.cursor/mcp.json:",
+    "Add to .vscode/mcp.json, or run “MCP: Add Server” from the command palette:": "Aggiungi a .vscode/mcp.json, o esegui “MCP: Add Server” dalla palette dei comandi:",
+    "Program → Install → Edit mcp.json. Use a model that supports tool calls.": "Program → Install → Edit mcp.json. Usa un modello che supporta le chiamate a strumenti.",
+    "Other (Cline, Windsurf, Goose…)": "Altro (Cline, Windsurf, Goose…)",
+    "Most clients that start a local MCP server take a command and its arguments in this form:": "La maggior parte dei client che avviano un server MCP locale vuole comando e argomenti in questa forma:",
+    "By URL (Open WebUI, others)": "Con un URL (Open WebUI, altri)",
+    "Tour": "Tour", "Guided tour": "Tour guidato", "(00) Sandbox": "(00) Sandbox", "sandbox": "sandbox",
+    "A practice library with synthetic data, separate from your real one. Try every step; nothing here can reach your own training.":
+      "Un archivio di prova con dati sintetici, separato da quello vero. Prova ogni passo: niente qui tocca i tuoi allenamenti.",
+    "Start over any time with --sandbox --reset.": "Ricomincia quando vuoi con --sandbox --reset.",
+    "How it works": "Come funziona", "Try the whole flow": "Prova tutto il flusso", "{n} of {total} done": "{n} di {total} fatti", "(done)": "(fatto)",
+    "Your watch or phone": "Orologio o telefono", "exports a workout file (FIT, GPX, TCX, Apple Health).": "esporta un file di allenamento (FIT, GPX, TCX, Apple Salute).",
+    "Inbox folder": "Cartella inbox", "FIT Studio picks it up by itself, once, and keeps the original.": "FIT Studio lo prende da solo, una volta sola, e conserva l'originale.",
+    "one file on this computer: workouts, how they felt, gear, goal, plan and every version, your diary.": "un solo file su questo computer: allenamenti, sensazioni, attrezzatura, obiettivo, piano con ogni versione, diario.",
+    "Analysis": "Analisi", "best efforts, zones, cardiac drift, training load, measurement errors left out. Computed once, kept.": "migliori tratti, zone, deriva cardiaca, carico, errori di misura esclusi. Calcolati una volta e conservati.",
+    "Assistant": "Assistente", "reads all of it over MCP, with no GPS or identifiers, and can only propose a change.": "legge tutto via MCP, senza GPS né identificativi, e può solo proporre una modifica.",
+    "You": "Tu", "keep all of it, part of it or nothing, with a note the assistant reads next time.": "tieni tutto, una parte o niente, con una nota che l'assistente legge la volta dopo.",
+    "Watch and calendar": "Orologio e calendario", "the approved plan goes out as .fit workouts and .ics events; the next workout comes back to the inbox.": "il piano approvato esce come allenamenti .fit ed eventi .ics; il prossimo allenamento torna nell'inbox.",
+    "Everything stays in one SQLite file. Memory between conversations is that file: every new chat reads the goal, the plan with its versions, your last decision and your note.":
+      "Tutto resta in un solo file SQLite. La memoria tra una conversazione e l'altra è quel file: ogni nuova chat rilegge obiettivo, piano con le versioni, la tua ultima decisione e la tua nota.",
+    "Drop the sample files into the inbox": "Metti i file di prova nell'inbox",
+    "Open both folders and drag the files from “Try these files” into “Inbox”. Within seconds they appear in the library, with a notice for the new bests.":
+      "Apri le due cartelle e trascina i file da “Try these files” a “Inbox”. In pochi secondi compaiono nell'archivio, con un avviso per i nuovi record.",
+    "See what happens to a duplicate and a broken file": "Guarda cosa succede a un doppione e a un file rotto",
+    "The same run twice is imported once. The broken file is reported, not guessed at: Settings lists what could not be read.":
+      "La stessa corsa due volte entra una volta sola. Il file rotto viene segnalato, non indovinato: le Impostazioni elencano cosa non si è potuto leggere.",
+    "Open the new tempo run": "Apri la nuova corsa a ritmo",
+    "Best efforts with their rank, the heart-rate spike and GPS jump left out of the analysis, the route. The Apple Health run shows cardiac drift.":
+      "Migliori tratti con la loro posizione, il picco di frequenza e il salto del GPS esclusi dall'analisi, il percorso. La corsa di Apple Salute mostra la deriva cardiaca.",
+    "Say how it felt": "Di' com'è andata",
+    "Rate the effort from 1 to 10 and add a note in the workout's detail. Your watch cannot record this; an assistant needs it most.":
+      "Dai un voto alla fatica da 1 a 10 e aggiungi una nota nel dettaglio. L'orologio non lo sa; a un assistente serve più di tutto.",
+    "Add your shoes": "Aggiungi le tue scarpe",
+    "In Settings, add a pair with a replacement limit and make it the default for running. New runs get it automatically.":
+      "Nelle Impostazioni aggiungi un paio con un limite di km e rendilo predefinito per la corsa. Le nuove corse lo ricevono da sole.",
+    "Look at your progress": "Guarda i tuoi progressi",
+    "Personal bests, training load (fitness, fatigue, form), weeks that rose too fast, and the routes map.": "Record personali, carico (forma fisica, fatica, forma del giorno), settimane cresciute troppo e mappa dei percorsi.",
+    "Run the example assistant": "Avvia l'assistente di esempio",
+    "A real MCP client with fixed rules instead of a language model: it reads what an AI assistant reads and proposes a plan change, so you can see the mechanics.":
+      "Un vero client MCP con regole fisse al posto di un modello linguistico: legge ciò che legge un assistente AI e propone una modifica al piano, così vedi il meccanismo.",
+    "Decide on the suggestion": "Decidi sulla proposta",
+    "In Plan, compare before and after, keep only the changes you want, write a note, approve. It becomes a new plan version; the old one stays.":
+      "Nel Piano confronta prima e dopo, tieni solo le modifiche che vuoi, scrivi una nota, approva. Diventa una nuova versione; la vecchia resta.",
+    "Send the plan to your watch and calendar": "Manda il piano all'orologio e al calendario",
+    "In Plan, download the .fit workouts (the threshold session has its steps and paces) and the .ics calendar.": "Nel Piano scarica gli allenamenti .fit (la seduta di soglia ha passi e ritmi) e il calendario .ics.",
+    "Connect your own assistant to this sandbox": "Collega il tuo assistente a questa sandbox",
+    "Claude, Codex, OpenCode, Gemini, LM Studio or ChatGPT: the Plan page shows the configuration for each. While the sandbox runs it points to this practice library. Ask it how your week went, then to suggest a change.":
+      "Claude, Codex, OpenCode, Gemini, LM Studio o ChatGPT: la pagina Piano mostra la configurazione per ciascuno. Finché la sandbox è attiva punta a questo archivio di prova. Chiedigli com'è andata la settimana, poi di proporre una modifica.",
+    "Open the sample files": "Apri i file di prova", "Open the inbox": "Apri l'inbox", "Open the newest workouts": "Apri gli allenamenti più recenti",
+    "Open the newest workout": "Apri l'allenamento più recente", "Open Progress": "Apri Progressi", "Open Plan": "Apri il Piano", "Open the configurations": "Apri le configurazioni",
+    "Running…": "In corso…", "What it did": "Cosa ha fatto", "What it found": "Cosa ha trovato",
+    "Suggestion saved: review it in Plan.": "Proposta salvata: rivedila nel Piano.", "No suggestion this time.": "Nessuna proposta questa volta.",
+    "Imported {a} · duplicates {d} · not readable {e}": "Importati {a} · doppioni {d} · illeggibili {e}",
+    "Reads the goal, the current plan and its version.": "Legge l'obiettivo, il piano attuale e la sua versione.",
+    "Checks which planned sessions were done, different or missed.": "Controlla quali sedute del piano sono state fatte, diverse o saltate.",
+    "Reads fitness, fatigue and form from heart-rate zones.": "Legge forma fisica, fatica e forma del giorno dalle zone cardio.",
+    "No maximum heart rate: uses effort ratings instead.": "Manca la FC massima: usa i voti di fatica.",
+    "Reads personal bests to set paces.": "Legge i record personali per fissare i ritmi.",
+    "Proposes the change. Nothing applies until you approve it.": "Propone la modifica. Non si applica finché non la approvi.",
+    "This library is not a sandbox.": "Questo archivio non è una sandbox.",
+    "enabled and read_only must be true or false.": "enabled e read_only devono essere true o false.",
+    "Choose a port between 1024 and 65535, other than the dashboard's.": "Scegli una porta tra 1024 e 65535, diversa da quella della dashboard.",
+    "The HTTP server did not start.": "Il server HTTP non è partito.",
+  });
   const TARGETS = { goal: "l'obiettivo", plan: "il piano" };
   const TARGET_NAMES = { goal: "Obiettivo", plan: "Piano" };
   const THE_TARGET = { goal: "L'obiettivo", plan: "Il piano" };
@@ -454,6 +552,8 @@
     [/^This (GPX|TCX) file declares a DOCTYPE or entities and is not read\.$/, (m) => `Questo file ${m[1]} dichiara un DOCTYPE o delle entità e non viene letto.`],
     [/^Unreadable (GPX|TCX) file: the XML is not valid\.$/, (m) => `File ${m[1]} illeggibile: l'XML non è valido.`],
     [/^The archive has more than ([\d,]+) workout files\.$/, (m) => `L'archivio ha più di ${m[1].replace(/,/g, ".")} file di allenamento.`],
+    [/^Port (\d+) is already in use\.$/, (m) => `La porta ${m[1]} è già in uso.`],
+    [/^The example assistant stopped: (.*)$/s, (m) => `L'assistente di esempio si è fermato: ${m[1]}`],
     [/^Unexpected error: (.*)$/s, (m) => `Errore imprevisto: ${m[1]}`],
     [/^This folder does not exist: (.*)$/s, (m) => `Questa cartella non esiste: ${m[1]}`],
     [/^Skipped: empty or larger than ([\d,.]+) MB\.$/, (m) => `Saltato: vuoto o più grande di ${m[1].replace(/,/g, ".")} MB.`],

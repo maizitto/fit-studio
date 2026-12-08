@@ -25,6 +25,7 @@ except ImportError:  # pragma: no cover
 import uvicorn  # noqa: E402
 
 from fit_studio.app import create_app  # noqa: E402
+from fit_studio.sandbox import prepare  # noqa: E402
 
 
 def free_port() -> int:
@@ -196,6 +197,17 @@ class BrowserTests(unittest.TestCase):
             }""")
             self.assertEqual(problems, [], f"{view}: accessibility problems")
 
+    def test_connect_an_assistant(self):
+        page = self.page
+        page.click("#nav-plan")
+        expect(page.locator("#connect-client option")).to_have_count(11)
+        page.select_option("#connect-client", "codex")
+        expect(page.locator("#connect-body pre")).to_contain_text("[mcp_servers.fit-studio]")
+        page.select_option("#connect-client", "chatgpt")
+        expect(page.locator("#connect-body")).to_contain_text("context pack")
+        page.select_option("#connect-client", "claude-desktop")
+        expect(page.locator("#connect-body pre")).to_contain_text('"mcpServers"')
+
     def test_manifest(self):
         response = self.page.request.get(self.url + "static/manifest.webmanifest")
         self.assertEqual(response.status, 200)
@@ -221,6 +233,56 @@ class BrowserTests(unittest.TestCase):
               && el.getBoundingClientRect().right > document.documentElement.clientWidth + 1 && !el.closest('.table-wrap, .sidebar nav'))
               .slice(0, 5).map((el) => el.tagName + '.' + el.className)""")
             self.assertLessEqual(overflow, 1, f"{view} scrolls sideways on a 375 px screen: {wide}")
+
+
+@unittest.skipIf(sync_playwright is None, "Playwright is not installed")
+class SandboxTourTests(unittest.TestCase):
+    """The guided tour in a sandbox: steps, the example assistant over MCP, its suggestion in Plan."""
+
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        where = prepare(Path(self.folder.name) / "Sandbox")
+        self.app = create_app(where["library"], inbox=True)
+        port = free_port()
+        self.server = uvicorn.Server(uvicorn.Config(self.app, host="127.0.0.1", port=port, log_level="warning"))
+        self.thread = threading.Thread(target=self.server.run, daemon=True)
+        self.thread.start()
+        deadline = time.time() + 15
+        while not self.server.started and time.time() < deadline:
+            time.sleep(0.05)
+        self.playwright = sync_playwright().start()
+        self.browser = self.playwright.chromium.launch(channel=os.environ.get("FIT_STUDIO_E2E_CHANNEL") or None)
+        self.page = self.browser.new_page(viewport={"width": 1280, "height": 900}, locale="en-GB")
+        self.problems = []
+        self.page.on("pageerror", lambda error: self.problems.append(f"page error: {error}"))
+        self.page.on("console", lambda message: message.type == "error" and self.problems.append(f"console: {message.text}"))
+        self.page.goto(f"http://127.0.0.1:{port}/#tour")
+
+    def tearDown(self):
+        self.browser.close()
+        self.playwright.stop()
+        self.server.should_exit = True
+        self.thread.join(10)
+        if self.app.state.watcher:
+            self.app.state.watcher.stop()
+        self.app.state.store.close()
+        self.folder.cleanup()
+        self.assertEqual(self.problems, [])
+
+    def test_tour_and_example_assistant(self):
+        page = self.page
+        expect(page.locator("#nav-tour")).to_be_visible()
+        expect(page.locator(".tour-step")).to_have_count(10)
+        expect(page.locator(".flow-list li")).to_have_count(7)
+        page.locator("[data-tour=assistant]").click()
+        expect(page.locator(".tour-transcript")).to_contain_text("propose_change", timeout=30000)
+        expect(page.locator(".tour-step.done")).to_have_count(1)
+        page.click("#nav-plan")
+        expect(page.locator("#proposals-panel")).to_contain_text("Threshold intervals 4 x 6 min")
+        page.set_viewport_size({"width": 375, "height": 812})
+        page.evaluate("showView('tour')")
+        page.wait_for_timeout(300)
+        self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth"), 1)
 
 
 if __name__ == "__main__":

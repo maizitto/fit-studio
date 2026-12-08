@@ -408,13 +408,4 @@ async function loadActivity() {
 }
 
 $("#nav-plan").addEventListener("click", () => showView("plan"));
-$("#copy-mcp").addEventListener("click", async () => {
-  try { await navigator.clipboard.writeText($("#mcp-config").textContent); toast("Configuration copied."); }
-  catch (_) { toast("Select the text and copy it manually.", true); }
-});
-
-api("/api/status").then((r) => r.json()).then((status) => {
-  const config = { mcpServers: { "fit-studio": { command: status.mcp.command, args: status.mcp.args } } };
-  $("#mcp-config").textContent = JSON.stringify(config, null, 2);
-}).catch(() => {});
 refreshPendingBadge();

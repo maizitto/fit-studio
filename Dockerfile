@@ -19,6 +19,6 @@ RUN pip install -r requirements.txt && pip install --no-deps . \
 
 USER athlete
 VOLUME ["/data", "/inbox"]
-EXPOSE 8765
+EXPOSE 8765 8767
 HEALTHCHECK --interval=30s --timeout=3s CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/api/status', timeout=2)"
 CMD ["fit-studio", "--no-browser", "--port", "8765"]

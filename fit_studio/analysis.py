@@ -8,7 +8,8 @@
   Efficiency is speed (runs) or power (rides) divided by heart rate in each half;
   decoupling is how much lower the second half's efficiency is, in percent. Under 5% is
   usually read as a well-paced, aerobically steady effort. Hills, heat, stops and intervals
-  change it: it is meaningful on steady sessions only.
+  change it: it is meaningful on steady sessions only, so it is not given when the two halves'
+  average speed (or power) differ by more than 10% (intervals, a tempo finish, a progression).
 * Route outline: at most 200 GPS points, for the route map. Never sent to assistants.
 """
 from __future__ import annotations
@@ -22,6 +23,7 @@ MAX_GAP_S = 30
 DRIFT_MIN_S = 40 * 60
 DRIFT_WARMUP_S = 10 * 60
 DRIFT_MIN_COVERAGE = 0.8
+DRIFT_MAX_OUTPUT_CHANGE = 0.10
 MIN_MOVING_MPS = 0.5
 TRACK_POINTS = 200
 RUNNING = {"running", "trail_running", "treadmill_running"}
@@ -159,6 +161,8 @@ def decoupling(workout: dict, fields=None, rows=None, heart=None) -> dict | None
     means = [(h[1] / h[0], h[2] / h[0]) for h in halves]
     if any(out <= 0 or bpm <= 0 for out, bpm in means):
         return None
+    if abs(means[1][0] / means[0][0] - 1) > DRIFT_MAX_OUTPUT_CHANGE:
+        return None  # not a steady effort: decoupling would measure the change of pace, not the heart
     first, second = means[0][0] / means[0][1], means[1][0] / means[1][1]
     result: dict[str, Any] = {"pct": round((first - second) / first * 100, 1), "basis": basis,
                               "analysed_minutes": round(analysed_total / 60),

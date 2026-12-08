@@ -541,17 +541,18 @@ async function loadDemo() {
 
 function showView(view) {
   state.view = view;
-  for (const name of ["library", "plan", "diary", "progress", "export", "settings"]) {
+  for (const name of ["library", "plan", "diary", "progress", "export", "settings", "tour"]) {
     $(`#${name}-view`).hidden = view !== name;
     $(`#nav-${name}`).classList.toggle("active", view === name);
     if (view === name) $(`#nav-${name}`).setAttribute("aria-current", "page"); else $(`#nav-${name}`).removeAttribute("aria-current");
   }
-  $("#breadcrumb-page").textContent = t({ library: "Library", plan: "Plan", diary: "Diary", progress: "Progress", export: "Export", settings: "Settings" }[view]);
+  $("#breadcrumb-page").textContent = t({ library: "Library", plan: "Plan", diary: "Diary", progress: "Progress", export: "Export", settings: "Settings", tour: "Guided tour" }[view]);
   if (view === "export") schedulePreview();
   if (view === "plan") window.loadPlan?.();
   if (view === "diary") window.loadDiary?.();
   if (view === "progress") window.loadProgress?.();
   if (view === "settings") window.loadSettings?.();
+  if (view === "tour") window.loadTour?.();
   history.replaceState(null, "", view === "library" ? location.pathname : `#${view}`);
   window.scrollTo({ top: 0, behavior: "instant" });
 }
@@ -689,7 +690,7 @@ window.addEventListener("dragover", (event) => { if ([...event.dataTransfer.type
 window.addEventListener("drop", (event) => event.preventDefault());
 window.addEventListener("hashchange", () => {
   const linked = location.hash.slice(1) || "library";
-  if (["library", "plan", "diary", "progress", "export"].includes(linked) && linked !== state.view) showView(linked);
+  if (["library", "plan", "diary", "progress", "export", "settings", "tour"].includes(linked) && linked !== state.view) showView(linked);
 });
 
 // -- Context pack --------------------------------------------------------------
@@ -738,7 +739,9 @@ let seenRecords = null;
 async function pollStatus() {
   try {
     const status = await (await api("/api/status")).json();
-    $("#app-version").textContent = `FIT Studio · v${status.version}`;
+    $("#app-version").textContent = `FIT Studio · v${status.version}${status.sandbox ? ` · ${t("sandbox")}` : ""}`;
+    $("#nav-tour").hidden = !status.sandbox;
+    if (status.sandbox && state.view === "tour") window.loadTour?.(true);
     const watch = status.watch;
     if (watch) {
       const name = watch.folder.split(/[\\/]/).filter(Boolean).pop();
@@ -773,6 +776,6 @@ refresh().then(() => {
   renderLibrary();
   // Links such as http://127.0.0.1:8765/#plan open a page directly.
   const linked = location.hash.slice(1);
-  if (["plan", "diary", "progress", "export", "settings"].includes(linked)) showView(linked);
+  if (["plan", "diary", "progress", "export", "settings", "tour"].includes(linked)) showView(linked);
   pollStatus();
 }).catch(() => toast("Local server not reachable. Start FIT Studio and reload the page.", true));

@@ -28,7 +28,7 @@ from .analysis import _rows, clean_heart_rate, decoupling, hr_histogram, route_o
 from .cleaning import distance_segments
 from .training import SPORT_ALIASES, local_day
 
-METHOD = 2  # bump when the rules above or in analysis.py change: cached results are recomputed
+METHOD = 3  # bump when the rules above or in analysis.py change: cached results are recomputed
 RUN_DISTANCES = [(1000, "1 km"), (1609.344, "1 mile"), (5000, "5 km"), (10000, "10 km"),
                  (21097.5, "Half marathon"), (42195, "Marathon")]
 # Men's outdoor world records in seconds, rounded down: anything faster is a measurement error.

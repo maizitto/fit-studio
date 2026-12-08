@@ -52,6 +52,7 @@ def build_server(data_dir: Path | str | None = None, read_only: bool | None = No
     if read_only is None:
         read_only = os.environ.get("FIT_STUDIO_MCP_READ_ONLY") == "1"
     server = FastMCP("fit-studio", instructions=INSTRUCTIONS, log_level="WARNING")
+    server._fit_store = store  # type: ignore[attr-defined]  # for the HTTP transport (mcp_http.py)
 
     def tool(function):
         """Register a tool and record each call (name and arguments, not results) for the dashboard."""
@@ -344,5 +345,5 @@ def _author(ctx: Context | None) -> str:
     return f"assistant via MCP ({client})" if client else "assistant via MCP"
 
 
-def main(data_dir: Path | str | None = None):
-    build_server(data_dir).run()  # stdio
+def main(data_dir: Path | str | None = None, read_only: bool | None = None):
+    build_server(data_dir, read_only=read_only).run()  # stdio

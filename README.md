@@ -27,6 +27,17 @@ fit-studio
 
 Then click **Load example**. You get synthetic workouts, a goal, a plan with a finished block and a coming week, and one suggestion from an "example assistant". Open **Plan**: see which sessions were done, missed or different, then review the suggestion.
 
+### Sandbox: try the whole flow first
+
+Double-click **`sandbox.command`** (macOS) or **`sandbox.bat`** (Windows), or run `sh start.sh --sandbox` / `fit-studio --sandbox`. FIT Studio opens on a **guided tour** with a separate practice library in `~/FIT Studio Sandbox`, never your real one:
+
+1. Drag the sample files from `Try these files` into `Inbox`: a run with new personal bests, a heart-rate spike and a GPS jump; an Apple Health export with cardiac drift; the same run again (imported once); a broken file (reported, not guessed).
+2. Look at the analysis, rate the effort, add your shoes, see your training load and routes.
+3. Run the **example assistant**: a real MCP client with fixed, visible rules instead of a language model. It reads your plan, load and bests and proposes threshold intervals for your watch. Review it, keep part of it, leave a note, approve.
+4. Connect your own assistant to the sandbox and ask it about your week.
+
+`--sandbox --reset` starts over; deleting the folder removes it.
+
 ## What it does
 
 - **Library.** Import FIT, GPX, TCX, JSON or JSONL files, whole folders, the ZIP of a Strava bulk export or of an Apple Health export. The original files are stored byte for byte next to the parsed data. Re-importing the same file does nothing. Search covers your notes; filter by sport, dates, distance or rated sessions.
@@ -57,7 +68,7 @@ Then click **Load example**. You get synthetic workouts, a goal, a plan with a f
 
 ## Connect your AI assistant (MCP)
 
-The **Plan** page shows the exact configuration for your computer, with a copy button. For Claude Desktop, add it to `claude_desktop_config.json`:
+The **Plan** page shows the exact configuration for your computer and your client, with a copy button: **Claude Desktop, Claude Code, Codex CLI, OpenCode, Gemini CLI, Cursor, VS Code, LM Studio**, and any other client that starts a local MCP server (Cline, Windsurf, Goose…). The model is up to your client: Claude, GPT, Gemini, a model through OpenRouter, or a local one in LM Studio or Ollama, as long as it supports tool calls. For Claude Desktop it looks like this:
 
 ```json
 {
@@ -70,8 +81,15 @@ The **Plan** page shows the exact configuration for your computer, with a copy b
 }
 ```
 
-With pipx the command is `fit-studio` and the arguments are `["--mcp"]`.
-For Claude Code: `claude mcp add fit-studio -- /path/to/fit-studio/.venv/bin/python /path/to/fit-studio/run.py --mcp`
+With pipx the command is `fit-studio` and the arguments are `["--mcp"]`. OpenCode, for example, takes the same command in `opencode.json`:
+
+```json
+{ "mcp": { "fit-studio": { "type": "local", "command": ["fit-studio", "--mcp"], "enabled": true } } }
+```
+
+**Clients that take a URL** (Open WebUI and others): on the Plan page choose **By URL** and **Start the HTTP server** (it starts again with FIT Studio until you stop it), or run `fit-studio --mcp-http`. It listens on `127.0.0.1:8767` and every request needs the library's token, as `Authorization: Bearer <token>` or inside the address (`http://127.0.0.1:8767/<token>/mcp`). **New token** locks out every client that has the old one.
+
+**ChatGPT** connects only to servers on the internet. The simple way, on any plan: copy the **context pack** (Export page) into the chat; ChatGPT reads it, and you carry any change into the plan yourself. The direct way, on paid plans: start MCP over HTTP (read-only is a good idea), open a tunnel to it yourself (for example `cloudflared tunnel --url http://127.0.0.1:8767`) and add the tunnel's address with the token path as a custom MCP connector. While the tunnel runs, anyone with that address can read your training summaries; stop it and make a new token when you are done.
 
 | Tool | What the assistant gets |
 | --- | --- |
@@ -90,7 +108,7 @@ For Claude Code: `claude mcp add fit-studio -- /path/to/fit-studio/.venv/bin/pyt
 | `propose_change` | Suggests a new goal or plan, sessions with steps included; it waits for your approval |
 | `get_proposal` | Your decision, your note, and which changes were kept |
 
-If you edit the plan while a suggestion is open, that suggestion becomes outdated: approving it can never overwrite a newer version. Suggestions expire after 72 hours. Set `FIT_STUDIO_MCP_READ_ONLY=1` to remove `propose_change` entirely.
+If you edit the plan while a suggestion is open, that suggestion becomes outdated: approving it can never overwrite a newer version. Suggestions expire after 72 hours. Use `--read-only` (or `FIT_STUDIO_MCP_READ_ONLY=1`) to remove `propose_change` entirely.
 
 The approval step limits what the assistant can do **through FIT Studio's MCP tools**. It is not a sandbox. Any program running as your user can call the local dashboard or open the library file. That includes an assistant that can also run shell commands or edit files. Only give those broader permissions to assistants you trust.
 
@@ -113,6 +131,10 @@ Limits: 32 MB per file (8 GB for a ZIP archive or an Apple Health export, 2 GB f
 | `--watch PATH` | Watch this folder instead of the inbox chosen in Settings (`FIT_STUDIO_WATCH`) |
 | `--no-inbox` | Do not watch any folder (`FIT_STUDIO_NO_INBOX=1`) |
 | `--mcp` | Run the MCP server on stdio instead of the dashboard |
+| `--mcp-http` | Run the MCP server over HTTP on `127.0.0.1:8767` (token required) instead of the dashboard |
+| `--read-only` | With `--mcp` or `--mcp-http`: no `propose_change` (`FIT_STUDIO_MCP_READ_ONLY=1`) |
+| `--sandbox` | Practice library with sample files and a guided tour (`~/FIT Studio Sandbox`, or `--data-dir`) |
+| `--reset` | With `--sandbox`: start the sandbox over |
 | `--version` | Print the version |
 
 `start.command`, `start.bat` and `start.sh` pass these options on, for example `sh start.sh --watch ~/workouts`.
@@ -124,7 +146,7 @@ docker build -t fit-studio .
 docker run --rm -p 127.0.0.1:8765:8765 -v fit-studio-data:/data -v "$HOME/FIT Studio Inbox":/inbox fit-studio
 ```
 
-The dashboard has no login: publish the port on `127.0.0.1` only, as above. The container runs as an unprivileged user; the library lives in the `fit-studio-data` volume and files put in `~/FIT Studio Inbox` are imported automatically.
+The dashboard has no login: publish the port on `127.0.0.1` only, as above. To use MCP over HTTP from the host, also publish `-p 127.0.0.1:8767:8767`. The container runs as an unprivileged user; the library lives in the `fit-studio-data` volume and files put in `~/FIT Studio Inbox` are imported automatically.
 
 ## Supported files
 
@@ -145,7 +167,7 @@ Splits are 1,000 m plus the final remainder, timed from cumulative distance and 
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
-The tests use synthetic data only. They cover imports (FIT, GPX, TCX, ZIP, Apple Health), splits of any length, heart-rate zones, effort ratings, personal bests and efficiency, calendar and FIT workout files, persistence, backup and restore (including upgrading older backups), the approval rules, restoring versions, plan adherence, the context pack, the inbox folder, data cleaning, cardiac drift, training load, gear, comparisons, structured workouts read back from the `.fit` file, the diary and a real MCP client over stdio. CI runs them on Linux, macOS and Windows, and checks the three launchers and the pipx install.
+The tests use synthetic data only. They cover imports (FIT, GPX, TCX, ZIP, Apple Health), splits of any length, heart-rate zones, effort ratings, personal bests and efficiency, calendar and FIT workout files, persistence, backup and restore (including upgrading older backups), the approval rules, restoring versions, plan adherence, the context pack, the inbox folder, data cleaning, cardiac drift, training load, gear, comparisons, structured workouts read back from the `.fit` file, the diary, the sandbox and its example assistant, and real MCP clients over stdio and over HTTP (token in a header or in the URL, refused without it). CI runs them on Linux, macOS and Windows, and checks the three launchers and the pipx install.
 
 Browser tests drive the real page in headless Chromium (console errors, Content-Security-Policy violations, a 375 px phone screen, basic accessibility: names for every control, image alternatives, unique ids), and the code is checked with ruff and mypy:
 

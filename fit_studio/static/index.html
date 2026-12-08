@@ -17,6 +17,8 @@
   <script src="/static/progress.js" defer></script>
   <script src="/static/insights.js" defer></script>
   <script src="/static/settings.js" defer></script>
+  <script src="/static/connect.js" defer></script>
+  <script src="/static/tour.js" defer></script>
 </head>
 <body>
   <svg class="icon-defs" aria-hidden="true"><defs>
@@ -40,6 +42,7 @@
     <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7V4h6l3 3h9v13H3V7Z"/></symbol>
     <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4m8-4v4"/></symbol>
     <symbol id="i-trend" viewBox="0 0 24 24"><path d="m3 17 6-6 4 4 8-8m-6 0h6v6"/></symbol>
+    <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4m0 0h11l-2 4 2 4H5"/></symbol>
     <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M4.9 4.9 7 7m10 10 2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></symbol>
     <symbol id="i-shoe" viewBox="0 0 24 24"><path d="M3 16v-5l4-1 3 3 5 1 5 2v3H3v-3Z"/><path d="M7 10V6h3"/></symbol>
     <symbol id="i-map" viewBox="0 0 24 24"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Zm6-3v15m6-12v15"/></symbol>
@@ -50,6 +53,7 @@
     <a class="brand" href="/" aria-label="FIT Studio, home"><span class="brand-mark"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="m7 28 8-16 6 11 4-7 4 8"/><circle cx="32.5" cy="29.5" r="3.5"/></svg></span><span class="brand-name">FIT Studio<i>.</i><small>Your training, your call</small></span></a>
 
     <nav aria-label="Main navigation">
+      <button class="nav-item" id="nav-tour" hidden><svg><use href="#i-flag"/></svg>Tour</button>
       <button class="nav-item active" id="nav-library" aria-current="page"><svg><use href="#i-grid"/></svg>Library<span id="nav-count" class="nav-count">0</span></button>
       <button class="nav-item" id="nav-plan"><svg><use href="#i-calendar"/></svg>Plan<span id="nav-pending" class="nav-count" hidden>0</span></button>
       <button class="nav-item" id="nav-diary"><svg><use href="#i-file"/></svg>Diary</button>
@@ -151,6 +155,12 @@
         <section class="panel" id="heatmap-panel" aria-label="Routes map"></section>
       </section>
 
+      <section id="tour-view" hidden>
+        <div class="page-heading"><div><span class="page-index">(00) Sandbox</span><h1>Guided tour</h1><p class="page-description">A practice library with synthetic data, separate from your real one. Try every step; nothing here can reach your own training. <mark class="marker">Start over any time with --sandbox --reset.</mark></p></div></div>
+        <section class="panel" id="flow-panel" aria-labelledby="flow-title"></section>
+        <section class="panel" id="tour-panel" aria-labelledby="tour-title"></section>
+      </section>
+
       <section id="settings-view" hidden>
         <div class="page-heading"><div><span class="page-index">(06) Settings</span><h1>Settings</h1><p class="page-description">Where new workouts arrive, your shoes and bikes, and your heart rate. Saved in your library.</p></div></div>
         <section class="panel" id="inbox-panel" aria-labelledby="inbox-title"></section>
@@ -172,9 +182,8 @@
         <section class="panel" id="training-plan-panel" aria-labelledby="plan-title"></section>
         <section class="panel" id="assistant-panel" aria-labelledby="assistant-title">
           <h2 id="assistant-title">Connect an assistant (MCP)</h2>
-          <p>Add this server to an MCP client that runs on this computer, such as Claude Desktop. The assistant can read your workouts, goal and plan, and propose changes. GPS coordinates and known identifiers are left out. Only connect assistants you trust with your training data.</p>
-          <pre id="mcp-config" class="mcp-config" tabindex="0" aria-label="MCP client configuration"></pre>
-          <button class="button button-outline" id="copy-mcp">Copy configuration</button>
+          <p>Claude, ChatGPT, Codex, OpenCode, Gemini, LM Studio or any MCP client, with any model, OpenRouter and local models included. The assistant can read your workouts, goal and plan, and propose changes. GPS coordinates and known identifiers are left out. Only connect assistants you trust with your training data.</p>
+          <div id="connect-body" class="connect-body"></div>
           <div id="assistant-activity" class="assistant-activity" aria-live="polite"></div>
         </section>
       </section>
