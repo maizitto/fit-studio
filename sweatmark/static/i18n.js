@@ -4,7 +4,7 @@
 // content is a known string is translated as it enters the page (see observe() below).
 
 (function () {
-  const stored = localStorage.getItem("fit-studio-lang");
+  const stored = localStorage.getItem("sweatmark-lang");
   const lang = stored === "it" || stored === "en" ? stored : (navigator.language || "").toLowerCase().startsWith("it") ? "it" : "en";
   window.FIT_LANG = lang;
   document.documentElement.lang = lang;
@@ -13,7 +13,7 @@
     // Navigation and frame
     "Library": "Archivio", "Plan": "Piano", "Diary": "Diario", "Export": "Esporta", "Local": "Locale",
     "(01) Library": "(01) Archivio", "(02) Plan": "(02) Piano", "(03) Diary": "(03) Diario", "(04) Progress": "(04) Progressi", "(05) Export": "(05) Esporta",
-    "Main navigation": "Navigazione principale", "FIT Studio, home": "FIT Studio, inizio",
+    "Main navigation": "Navigazione principale", "Sweatmark, home": "Sweatmark, inizio",
     "Local library": "Archivio locale",
     "Suggestions to review: {n}": "Proposte da rivedere: {n}",
     "Saved locally": "Salvato in locale", "Your library is stored on this computer and kept between restarts.": "L'archivio resta su questo computer e si conserva tra un avvio e l'altro.",
@@ -61,7 +61,7 @@
     "No FIT, GPX, TCX, ZIP or JSON files in the selection.": "Nessun file FIT, GPX, TCX, ZIP o JSON nella selezione.",
     "Exceeds the 32 MB per-file limit.": "Supera il limite di 32 MB per file.", "Preparing example data…": "Preparo i dati di esempio…",
     "The example sessions are already in your library.": "Le sessioni di esempio sono già nell'archivio.",
-    "Local server not reachable. Start FIT Studio and reload the page.": "Server locale non raggiungibile. Avvia FIT Studio e ricarica la pagina.",
+    "Local server not reachable. Start Sweatmark and reload the page.": "Server locale non raggiungibile. Avvia Sweatmark e ricarica la pagina.",
     "{n} in library": "{n} in archivio", "Includes example data · {n} in library": "Include dati di esempio · {n} in archivio",
     "{n} sessions with distance": "{n} sessioni con distanza", "{n} sessions with duration": "{n} sessioni con durata",
     "{shown} of {total} sessions · {selected} selected in library": "{shown} di {total} sessioni · {selected} selezionate in archivio",
@@ -221,8 +221,8 @@
     "Checked a suggestion": "Ha controllato un suggerimento", "Compared workouts": "Ha confrontato allenamenti", "Read the diary": "Ha letto il diario",
     "Proposed a change": "Ha proposto una modifica", "Assistant activity": "Attività dell'assistente",
     "No assistant has connected yet.": "Nessun assistente si è ancora collegato.", "Last call {when} from {client}": "Ultima chiamata {when} da {client}",
-    "FIT Studio records which tools were called and with which arguments, not what the assistant received. The last {n} calls are kept.":
-      "FIT Studio registra quali strumenti sono stati chiamati e con quali argomenti, non cosa ha ricevuto l'assistente. Vengono conservate le ultime {n} chiamate.",
+    "Sweatmark records which tools were called and with which arguments, not what the assistant received. The last {n} calls are kept.":
+      "Sweatmark registra quali strumenti sono stati chiamati e con quali argomenti, non cosa ha ricevuto l'assistente. Vengono conservate le ultime {n} chiamate.",
   });
 
   Object.assign(IT, {
@@ -318,11 +318,11 @@
     "Choosing a folder needs a desktop: type the path instead.": "Per scegliere una cartella serve un desktop: scrivi il percorso.",
     "No folder dialog is available on this computer: type the path instead.": "Su questo computer non c'è una finestra di scelta cartella: scrivi il percorso.",
     "Another folder": "Un'altra cartella", "Watch this folder": "Monitora questa cartella", "Back to the default folder": "Torna alla cartella predefinita",
-    "Chosen with --watch when FIT Studio started; restart without it to change the folder here.": "Scelta con --watch all'avvio di FIT Studio; riavvia senza per cambiarla da qui.",
+    "Chosen with --watch when Sweatmark started; restart without it to change the folder here.": "Scelta con --watch all'avvio di Sweatmark; riavvia senza per cambiarla da qui.",
     "Stopped watching the folder.": "Cartella non più monitorata.", "Watching the folder.": "Cartella monitorata.", "No new files.": "Nessun file nuovo.",
     "Folder settings": "Impostazioni cartella", "Watch a folder": "Monitora una cartella", "Saved locally": "Salvato in locale",
     "Your library is stored on this computer and kept between restarts.": "La libreria è salvata su questo computer e resta tra un riavvio e l'altro.",
-    "The folder was chosen with --watch when FIT Studio started.": "La cartella è stata scelta con --watch all'avvio di FIT Studio.",
+    "The folder was chosen with --watch when Sweatmark started.": "La cartella è stata scelta con --watch all'avvio di Sweatmark.",
     "No folder is being watched.": "Nessuna cartella monitorata.", "Cannot open a file manager on this computer.": "Su questo computer non riesco ad aprire il gestore file.",
     "Give the full path of the folder, e.g. /Users/you/Workouts.": "Scrivi il percorso completo della cartella, per esempio /Users/tu/Allenamenti.",
     "Choose a folder for workout files, not the whole home folder or disk.": "Scegli una cartella per i file di allenamento, non tutta la cartella utente o il disco.",
@@ -392,7 +392,7 @@
   });
   Object.assign(IT, {
     "{rank} of {n}": "{rank} su {n}", "New best: {label} {value}": "Nuovo record: {label} {value}", "Reading {file}…": "Leggo {file}…",
-    "{n} imported automatically since FIT Studio started, {d} already in the library.": "{n} importati in automatico dall'avvio di FIT Studio, {d} già in libreria.",
+    "{n} imported automatically since Sweatmark started, {d} already in the library.": "{n} importati in automatico dall'avvio di Sweatmark, {d} già in libreria.",
     "{n} files not imported": "{n} file non importati", "Default folder: {folder}": "Cartella predefinita: {folder}",
     "{km} of {limit} km": "{km} di {limit} km", "{km} km": "{km} km", "default for {sport}": "predefinita per {sport}",
     "The highest value in your library is {n} bpm.": "Il valore più alto nella tua libreria è {n} bpm.",
@@ -453,7 +453,7 @@
       "Il GPX non ha un cronometro: il tempo attivo è quello totale, pause comprese. La distanza è misurata dalla traccia.",
     "The file contains no workouts.": "Il file non contiene allenamenti.",
     "Invalid JSON or unsupported structure. No data from the file was imported.": "JSON non valido o struttura non supportata. Nessun dato del file è stato importato.",
-    "This is not a FIT Studio backup.": "Questo non è un backup di FIT Studio.", "This backup comes from a newer FIT Studio. Update the app first.": "Questo backup viene da una versione più recente di FIT Studio. Aggiorna prima l'app.",
+    "This is not a Sweatmark backup.": "Questo non è un backup di Sweatmark.", "This backup comes from a newer Sweatmark. Update the app first.": "Questo backup viene da una versione più recente di Sweatmark. Aggiorna prima l'app.",
     "The backup file is damaged.": "Il file di backup è danneggiato.", "The backup file is damaged: a stored value is not valid.": "Il file di backup è danneggiato: un valore salvato non è valido.",
     "Skipped: empty or larger than 32 MB.": "Saltato: vuoto o più grande di 32 MB.",
     // Data-quality notes
@@ -477,10 +477,10 @@
     "Serving MCP at {url}": "MCP attivo su {url}", "read only": "sola lettura", "Read only (no suggestions)": "Sola lettura (niente proposte)",
     "New token": "Nuovo token", "Start the HTTP server": "Avvia il server HTTP", "The HTTP server is off.": "Il server HTTP è spento.",
     "HTTP server running.": "Server HTTP attivo.", "HTTP server stopped.": "Server HTTP fermato.", "New token made.": "Nuovo token creato.",
-    "Port {port} on this computer only. Every request needs the token; a new token locks out every client that has the old one. Starts again with FIT Studio while turned on.":
-      "Porta {port}, solo su questo computer. Ogni richiesta richiede il token; un nuovo token esclude tutti i client che hanno il vecchio. Riparte con FIT Studio finché è acceso.",
-    "The client starts FIT Studio's MCP server itself when it needs it: the dashboard does not have to be open.":
-      "Il client avvia da solo il server MCP di FIT Studio quando serve: la dashboard non deve essere aperta.",
+    "Port {port} on this computer only. Every request needs the token; a new token locks out every client that has the old one. Starts again with Sweatmark while turned on.":
+      "Porta {port}, solo su questo computer. Ogni richiesta richiede il token; un nuovo token esclude tutti i client che hanno il vecchio. Riparte con Sweatmark finché è acceso.",
+    "The client starts Sweatmark's MCP server itself when it needs it: the dashboard does not have to be open.":
+      "Il client avvia da solo il server MCP di Sweatmark quando serve: la dashboard non deve essere aperta.",
     "For clients that take a URL instead of a command. Give them the address and the token as a Bearer header, or the address with the token inside if they take only a URL.":
       "Per i client che vogliono un URL invece di un comando. Dai l'indirizzo e il token come header Bearer, oppure l'indirizzo con il token dentro se accettano solo un URL.",
     "Open WebUI in Docker: use host.docker.internal instead of 127.0.0.1 (Admin settings → External tools → MCP, Streamable HTTP, Bearer key).":
@@ -489,8 +489,8 @@
     "Without a connector: copy the context pack (Export page) and paste it into a chat. ChatGPT reads it; it cannot propose changes here, and you copy any change into the plan yourself.":
       "Senza connettore: copia il context pack (pagina Esporta) e incollalo in una chat. ChatGPT lo legge; non può proporre modifiche qui, e le modifiche al piano le riporti tu.",
     "Advanced: connect ChatGPT directly": "Avanzato: collegare ChatGPT direttamente",
-    "ChatGPT connects only to servers on the internet (HTTPS), as a custom connector, on plans that allow it. FIT Studio stays on this computer, so you need a tunnel that you start and stop yourself:":
-      "ChatGPT si collega solo a server su internet (HTTPS), come connettore personalizzato, nei piani che lo consentono. FIT Studio resta su questo computer, quindi serve un tunnel che avvii e fermi tu:",
+    "ChatGPT connects only to servers on the internet (HTTPS), as a custom connector, on plans that allow it. Sweatmark stays on this computer, so you need a tunnel that you start and stop yourself:":
+      "ChatGPT si collega solo a server su internet (HTTPS), come connettore personalizzato, nei piani che lo consentono. Sweatmark resta su questo computer, quindi serve un tunnel che avvii e fermi tu:",
     "Start the HTTP server here (read only is a good idea).": "Avvia qui il server HTTP (meglio in sola lettura).",
     "Run a tunnel to it, for example:": "Apri un tunnel verso di esso, per esempio:",
     "In ChatGPT add a custom MCP connector with the tunnel's https address followed by the token path, and no authentication:":
@@ -515,7 +515,7 @@
     "Start over any time with --sandbox --reset.": "Ricomincia quando vuoi con --sandbox --reset.",
     "How it works": "Come funziona", "Try the whole flow": "Prova tutto il flusso", "{n} of {total} done": "{n} di {total} fatti", "(done)": "(fatto)",
     "Your watch or phone": "Orologio o telefono", "exports a workout file (FIT, GPX, TCX, Apple Health).": "esporta un file di allenamento (FIT, GPX, TCX, Apple Salute).",
-    "Inbox folder": "Cartella inbox", "FIT Studio picks it up by itself, once, and keeps the original.": "FIT Studio lo prende da solo, una volta sola, e conserva l'originale.",
+    "Inbox folder": "Cartella inbox", "Sweatmark picks it up by itself, once, and keeps the original.": "Sweatmark lo prende da solo, una volta sola, e conserva l'originale.",
     "one file on this computer: workouts, how they felt, gear, goal, plan and every version, your diary.": "un solo file su questo computer: allenamenti, sensazioni, attrezzatura, obiettivo, piano con ogni versione, diario.",
     "Analysis": "Analisi", "best efforts, zones, cardiac drift, training load, measurement errors left out. Computed once, kept.": "migliori tratti, zone, deriva cardiaca, carico, errori di misura esclusi. Calcolati una volta e conservati.",
     "Assistant": "Assistente", "reads summaries over MCP (no GPS, identifiers or original files) and can only suggest: plan changes and diary answers.": "legge i riepiloghi via MCP (senza GPS, identificativi né file originali) e può solo proporre: modifiche al piano e risposte nel diario.",
@@ -662,7 +662,7 @@
     toggle.textContent = lang === "it" ? "EN" : "IT";
     toggle.setAttribute("aria-label", lang === "it" ? "Switch to English" : "Passa all'italiano");
     toggle.addEventListener("click", () => {
-      localStorage.setItem("fit-studio-lang", lang === "it" ? "en" : "it");
+      localStorage.setItem("sweatmark-lang", lang === "it" ? "en" : "it");
       location.reload();
     });
   });

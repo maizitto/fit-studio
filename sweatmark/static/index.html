@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#ffffff">
   <meta name="description" content="Your training history on your own computer. Your AI assistant suggests plan changes; nothing changes until you approve.">
-  <title>FIT Studio</title>
+  <title>Sweatmark</title>
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
   <link rel="manifest" href="/static/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/static/icon-192.png">
@@ -52,7 +52,7 @@
   </defs></svg>
 
   <aside class="sidebar">
-    <a class="brand" href="/" aria-label="FIT Studio, home"><span class="brand-mark"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="m7 28 8-16 6 11 4-7 4 8"/><circle cx="32.5" cy="29.5" r="3.5"/></svg></span><span class="brand-name">FIT Studio<i>.</i><small>Local library</small></span></a>
+    <a class="brand" href="/" aria-label="Sweatmark, home"><span class="brand-mark"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="m7 28 8-16 6 11 4-7 4 8"/><circle cx="32.5" cy="29.5" r="3.5"/></svg></span><span class="brand-name">Sweatmark<i>.</i><small>Local library</small></span></a>
 
     <nav aria-label="Main navigation">
       <button class="nav-item" id="nav-tour" hidden><svg><use href="#i-flag"/></svg>Tour</button>
@@ -64,12 +64,12 @@
       <button class="nav-item" id="nav-settings"><svg><use href="#i-settings"/></svg>Settings</button>
     </nav>
     <div class="sidebar-note" id="sidebar-note"><span class="note-dot"></span><strong>Saved locally</strong><p>Your library is stored on this computer and kept between restarts.</p></div>
-    <div class="local-status"><span class="status-dot"></span><div>Running locally<small id="app-version">FIT Studio</small></div><svg><use href="#i-lock"/></svg></div>
+    <div class="local-status"><span class="status-dot"></span><div>Running locally<small id="app-version">Sweatmark</small></div><svg><use href="#i-lock"/></svg></div>
     <div class="sidebar-footer"><button class="lang-switch" id="lang-switch" aria-label="Switch language">IT</button><a href="https://masitto.it" target="_blank" rel="noopener">by Matteo Masitto ↗</a></div>
   </aside>
 
   <main>
-    <header class="topbar"><span class="breadcrumb">FIT Studio <span>/</span> <b id="breadcrumb-page">Library</b></span><span class="privacy-label"><svg><use href="#i-lock"/></svg>Local</span></header>
+    <header class="topbar"><span class="breadcrumb">Sweatmark <span>/</span> <b id="breadcrumb-page">Library</b></span><span class="privacy-label"><svg><use href="#i-lock"/></svg>Local</span></header>
     <div class="page">
       <section id="library-view">
         <div class="page-heading"><div><span class="page-index">(01) Library</span><h1>Workouts</h1><p class="page-description">Import FIT, GPX, TCX and JSON files or a Strava export, check the data and export sessions.</p></div><div class="heading-actions"><button class="button button-quiet" id="demo-button"><svg><use href="#i-spark"/></svg>Load example</button><button class="button button-dark" id="import-button"><svg><use href="#i-plus"/></svg>Import files</button></div></div>
@@ -117,7 +117,7 @@
           <section class="panel"><div class="panel-number">01</div><h2>Selection</h2><p id="export-summary">Select workouts in the library.</p><div id="export-sport-summary" class="export-sport-summary"></div><button class="text-button" id="change-selection">Change selection<svg><use href="#i-arrow"/></svg></button></section>
           <section class="panel"><div class="panel-number">02</div><h2>Detail level</h2><label class="profile-option"><input type="radio" name="profile" value="compact" checked><span><strong>Compact for AI</strong><small>Sessions, laps, units and data quality.</small></span></label><label class="profile-option"><input type="radio" name="profile" value="detailed"><span><strong>Detailed</strong><small>Adds samples and decoded source data.</small></span></label></section>
           <section class="panel"><div class="panel-number">03</div><h2>Format and content</h2><div class="format-options"><label><input type="radio" name="format" value="json" checked><span>JSON <small>One single file</small></span></label><label><input type="radio" name="format" value="jsonl"><span>JSONL <small>One session per line</small></span></label></div><label class="toggle-option"><span><strong>Include GPS coordinates</strong><small>When present in the selected data.</small></span><input type="checkbox" id="include-gps" role="switch"></label><label class="toggle-option"><span><strong>Include identifiers</strong><small>File names, UUIDs and other known identifying fields.</small></span><input type="checkbox" id="include-identifiers" role="switch"></label><p class="option-note">Leaving these fields out does not make the data anonymous.</p></section>
-        </div><section class="export-preview panel"><div class="preview-header"><div><span class="eyebrow">EXPORT PREVIEW</span><h2 id="export-filename">fit-studio-compact.json</h2></div><span id="export-size" class="size-pill">—</span></div><div class="preview-legend"><span class="status-dot"></span><span id="preview-status">Select at least one session</span></div><pre id="json-preview" tabindex="0" aria-label="Preview of the exported file">The preview will appear here.</pre><p id="preview-truncated" class="option-note" hidden>Preview shortened. The download contains the full file.</p><div class="export-bottom"><div><strong id="export-count">0 workouts</strong><small>Downloads directly to your computer</small></div><button id="download-button" class="button button-dark" disabled><svg><use href="#i-export"/></svg>Download export</button></div></section></div>
+        </div><section class="export-preview panel"><div class="preview-header"><div><span class="eyebrow">EXPORT PREVIEW</span><h2 id="export-filename">sweatmark-compact.json</h2></div><span id="export-size" class="size-pill">—</span></div><div class="preview-legend"><span class="status-dot"></span><span id="preview-status">Select at least one session</span></div><pre id="json-preview" tabindex="0" aria-label="Preview of the exported file">The preview will appear here.</pre><p id="preview-truncated" class="option-note" hidden>Preview shortened. The download contains the full file.</p><div class="export-bottom"><div><strong id="export-count">0 workouts</strong><small>Downloads directly to your computer</small></div><button id="download-button" class="button button-dark" disabled><svg><use href="#i-export"/></svg>Download export</button></div></section></div>
 
       <section class="panel backup-panel pack-panel" id="pack-panel" aria-labelledby="pack-title">
           <div><span class="eyebrow">FOR ANY AI CHAT</span><h2 id="pack-title">Context pack</h2>

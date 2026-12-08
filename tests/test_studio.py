@@ -10,11 +10,11 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from fastapi.testclient import TestClient
-from fit_studio.app import create_app
-from fit_studio.demo import demo_workouts
-from fit_studio.exports import build_export
-from fit_studio.importers import ImportProblem, parse_upload, pace
-from fit_studio.store import LibraryStore
+from sweatmark.app import create_app
+from sweatmark.demo import demo_workouts
+from sweatmark.exports import build_export
+from sweatmark.importers import ImportProblem, parse_upload, pace
+from sweatmark.store import LibraryStore
 
 
 def compact(**changes):
@@ -190,7 +190,7 @@ class ApiTests(unittest.TestCase):
         self.data_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(self.data_dir.cleanup)
         self.client = self.start()
-        self.headers = {"X-Fit-Studio": "1"}
+        self.headers = {"X-Sweatmark": "1"}
 
     def start(self):
         app = create_app(self.data_dir.name)
@@ -285,7 +285,7 @@ class ApiTests(unittest.TestCase):
     def test_page_and_assets_have_local_content_policy(self):
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
-        self.assertIn("FIT Studio", response.text)
+        self.assertIn("Sweatmark", response.text)
         self.assertIn("connect-src 'self'", response.headers["content-security-policy"])
         self.assertEqual(self.client.get("/static/app.js").status_code, 200)
 

@@ -26,9 +26,9 @@ function renderInbox() {
   const status = w.enabled
     ? `<p class="inbox-status"><span class="note-dot live"></span>${escape(t("Watching"))} <code data-user>${escape(w.folder)}</code></p>`
     : `<p class="inbox-status"><span class="note-dot"></span>${escape(w.missing ? t("The saved folder is missing: choose it again or use the default.") : t("Not watching a folder."))}</p>`;
-  const counts = state ? `<p class="muted-line">${escape(t("{n} imported automatically since FIT Studio started, {d} already in the library.", { n: state.imported, d: state.duplicates }))}${state.last_import ? ` ${escape(t("Last: {file}", { file: state.last_import.file }))}` : ""}${state.busy ? ` ${escape(t("Reading {file}…", { file: state.busy }))}` : ""}</p>` : "";
+  const counts = state ? `<p class="muted-line">${escape(t("{n} imported automatically since Sweatmark started, {d} already in the library.", { n: state.imported, d: state.duplicates }))}${state.last_import ? ` ${escape(t("Last: {file}", { file: state.last_import.file }))}` : ""}${state.busy ? ` ${escape(t("Reading {file}…", { file: state.busy }))}` : ""}</p>` : "";
   const errors = state?.errors?.length ? `<details class="inbox-errors"><summary>${escape(t("{n} files not imported", { n: state.errors.length }))}</summary><ul>${state.errors.map((e) => `<li><strong data-user>${escape(e.file)}</strong>: ${escape(t(e.message))}</li>`).join("")}</ul></details>` : "";
-  const fixed = w.fixed ? `<p class="option-note">${escape(t("Chosen with --watch when FIT Studio started; restart without it to change the folder here."))}</p>` : "";
+  const fixed = w.fixed ? `<p class="option-note">${escape(t("Chosen with --watch when Sweatmark started; restart without it to change the folder here."))}</p>` : "";
   $("#inbox-panel").innerHTML = `<div class="section-row"><h2 id="inbox-title">${escape(t("Watched folder"))}</h2>${w.enabled && !w.fixed ? `<button class="text-button" data-watch-off>${escape(t("Stop watching"))}</button>` : ""}</div>
     ${status}${counts}${errors}
     <p class="option-note">${escape(t("Put new workout files here (FIT, GPX, TCX, JSON, a Strava or Apple Health export ZIP, or an unzipped Apple Health export folder) and they are imported within seconds, also after a restart. Files are read where they are; nothing is moved or deleted. Files already read are remembered."))}</p>
@@ -37,7 +37,7 @@ function renderInbox() {
     <p class="option-note">${escape(t("Default folder: {folder}", { folder: w.default_folder }))}</p>`}`;
 }
 
-// The dialog is the operating system's own, opened by FIT Studio on this computer: a web page cannot read a folder's full path.
+// The dialog is the operating system's own, opened by Sweatmark on this computer: a web page cannot read a folder's full path.
 async function chooseWatchFolder(button) {
   button.disabled = true;
   try {

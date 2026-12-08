@@ -30,7 +30,7 @@ from .store import LibraryStore
 from .training import Training
 from .zones import time_in_zones
 
-INSTRUCTIONS = """FIT Studio holds the athlete's imported workouts, current goal and training plan.
+INSTRUCTIONS = """Sweatmark holds the athlete's imported workouts, current goal and training plan.
 Read before you advise: call get_training_context, get_plan_adherence, get_weekly_summary and
 list_diary_questions first; get_records, get_efficiency_trend and get_training_load show progress
 and fatigue over time; open single workouts with get_workout only when you need their splits,
@@ -43,7 +43,7 @@ athlete's watch as written, so propose targets only from the athlete's own data.
 The athlete may rate effort (rpe 1-10) and add a note to a workout: read them as how it felt.
 To compare a session with similar earlier ones, use get_comparable_workouts and quote its reasons.
 You cannot change the goal or plan. Use propose_change with the base_version you read;
-the athlete reviews it in FIT Studio and may approve all of it, only some changes, or reject it.
+the athlete reviews it in Sweatmark and may approve all of it, only some changes, or reject it.
 Check get_proposal afterwards (get_training_context lists the latest decisions too): decision_note is the athlete's answer to you, and "applied" says
 which changes were kept. Cite workout ids as evidence.
 When the athlete asks you to answer the diary, use answer_diary_question on open questions:
@@ -60,8 +60,8 @@ def build_server(data_dir: Path | str | None = None, read_only: bool | None = No
     diary = Diary(store)
     training = Training(store, context)
     if read_only is None:
-        read_only = os.environ.get("FIT_STUDIO_MCP_READ_ONLY") == "1"
-    server = FastMCP("fit-studio", instructions=INSTRUCTIONS, log_level="WARNING")
+        read_only = os.environ.get("SWEATMARK_MCP_READ_ONLY") == "1"
+    server = FastMCP("sweatmark", instructions=INSTRUCTIONS, log_level="WARNING")
     server._fit_store = store  # type: ignore[attr-defined]  # for the HTTP transport (mcp_http.py)
 
     def tool(function):
@@ -256,7 +256,7 @@ def build_server(data_dir: Path | str | None = None, read_only: bool | None = No
     def list_diary_questions(include_closed: bool = True) -> dict:
         """The athlete's own diary: questions, the workouts used as evidence, conclusions, and the
         answers assistants suggested with their status (pending, kept, dismissed). The athlete
-        writes questions and conclusions in FIT Studio."""
+        writes questions and conclusions in Sweatmark."""
         return {"questions": diary.questions(include_closed, answers=ANSWER_STATUSES)}
 
     if not read_only:
@@ -264,7 +264,7 @@ def build_server(data_dir: Path | str | None = None, read_only: bool | None = No
         def propose_change(target: str, base_version: int, content: dict, reason: str,
                            evidence_workout_ids: list[str] | None = None, request_key: str | None = None,
                            ctx: Context | None = None) -> dict:
-            """Propose a new goal or plan. Nothing changes until the athlete approves it in FIT Studio.
+            """Propose a new goal or plan. Nothing changes until the athlete approves it in Sweatmark.
 
             target: "goal" or "plan". base_version: the version you read (0 if none exists).
             content for goal: {"title", "target_date"?, "weekly_hours"?, "notes"?}.
@@ -283,7 +283,7 @@ def build_server(data_dir: Path | str | None = None, read_only: bool | None = No
             except ContextError as error:
                 return {"error": error.code, "message": str(error)}
             return {**_proposal_brief(proposal),
-                    "message": "Proposal saved. The athlete must approve it in FIT Studio before it applies."}
+                    "message": "Proposal saved. The athlete must approve it in Sweatmark before it applies."}
 
         @tool
         def answer_diary_question(question_id: str, answer: str, limits: str = "",
@@ -304,7 +304,7 @@ def build_server(data_dir: Path | str | None = None, read_only: bool | None = No
             except ContextError as error:
                 return {"error": error.code, "message": str(error)}
             return {"id": saved["id"], "question_id": saved["question_id"], "status": saved["status"],
-                    "message": "Answer saved. The athlete keeps or dismisses it in FIT Studio."}
+                    "message": "Answer saved. The athlete keeps or dismisses it in Sweatmark."}
 
     return server
 

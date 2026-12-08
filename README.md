@@ -1,12 +1,14 @@
-# <img src="docs/logo.svg" alt="" width="44" align="absmiddle"> FIT Studio
+# <img src="docs/logo.svg" alt="" width="44" align="absmiddle"> Sweatmark
 
-**A local library of your workouts. An AI assistant reads it over MCP and proposes plan changes; you approve or reject each one.**
+**One shared memory of your training for all your AI agents. They read it over MCP and propose plan changes; you approve or reject each one.**
+
+*Formerly FIT Studio.*
 
 <img src="docs/approval.gif" alt="Reviewing an assistant's suggestion: keep one change, write a note for the assistant, approve" width="960">
 
 *Synthetic example data.*
 
-FIT Studio imports FIT, GPX, TCX and JSON workout files, a whole Strava export or an Apple Health export, into a local library, and picks up new files from an inbox folder by itself. It shows each session's data and splits, keeps your goal, your training plan and a training diary, and compares the plan with what you actually did. An AI assistant such as Claude Desktop connects over [MCP](https://modelcontextprotocol.io); a chat without MCP can get the same picture from a context pack you copy. It can read all of this, but it cannot edit it: it can only **propose** a change to the goal or plan, with a reason and the workouts it is based on, or suggest an answer to a diary question. You review the before/after, keep all of it or only some changes, leave a note the assistant can read, and approve or reject. Every accepted change is kept as a new version.
+Sweatmark imports FIT, GPX, TCX and JSON workout files, a whole Strava export or an Apple Health export, into a local library, and picks up new files from an inbox folder by itself. It shows each session's data and splits, keeps your goal, your training plan and a training diary, and compares the plan with what you actually did. An AI assistant such as Claude Desktop connects over [MCP](https://modelcontextprotocol.io); a chat without MCP can get the same picture from a context pack you copy. It can read all of this, but it cannot edit it: it can only **propose** a change to the goal or plan, with a reason and the workouts it is based on, or suggest an answer to a diary question. You review the before/after, keep all of it or only some changes, leave a note the assistant can read, and approve or reject. Every accepted change is kept as a new version.
 
 ## Try it
 
@@ -21,15 +23,15 @@ The first launch installs what it needs; the browser opens at <http://127.0.0.1:
 Or install it as a command with [pipx](https://pipx.pypa.io):
 
 ```bash
-pipx install git+https://github.com/maizitto/fit-studio.git
-fit-studio
+pipx install git+https://github.com/maizitto/sweatmark.git
+sweatmark
 ```
 
 Then click **Load example**. You get synthetic workouts, a goal, a plan with a finished block and a coming week, and one suggestion from an "example assistant". Open **Plan**: see which sessions were done, missed or different, then review the suggestion.
 
 ### Sandbox: try the whole flow first
 
-Double-click **`sandbox.command`** (macOS) or **`sandbox.bat`** (Windows), or run `sh start.sh --sandbox` / `fit-studio --sandbox`. FIT Studio opens on a **guided tour** with a separate practice library in `~/FIT Studio Sandbox`, never your real one:
+Double-click **`sandbox.command`** (macOS) or **`sandbox.bat`** (Windows), or run `sh start.sh --sandbox` / `sweatmark --sandbox`. Sweatmark opens on a **guided tour** with a separate practice library in `~/Sweatmark Sandbox`, never your real one:
 
 1. Drag the sample files from `Try these files` into `Inbox`: a run with new personal bests, a heart-rate spike and a GPS jump; an Apple Health export with cardiac drift; the same run again (imported once); a broken file (reported, not guessed).
 2. Look at the analysis, rate the effort, add your shoes, see your training load and routes.
@@ -41,7 +43,7 @@ Double-click **`sandbox.command`** (macOS) or **`sandbox.bat`** (Windows), or ru
 ## What it does
 
 - **Library.** Import FIT, GPX, TCX, JSON or JSONL files, whole folders, the ZIP of a Strava bulk export or of an Apple Health export. The original files are stored byte for byte next to the parsed data. Re-importing the same file does nothing. Search covers your notes; filter by sport, dates, distance or rated sessions.
-- **Inbox folder.** FIT Studio watches `~/FIT Studio Inbox` while it runs (`Inbox` inside the library folder when you use `--data-dir`): drop a file, a ZIP or an unzipped Apple Health export there and it is imported within seconds, with a notice when it holds a new personal best. Files stay where they are and are read once, also across restarts; a file that could not be read is tried once more after an hour, for example in case it was still downloading from a cloud folder. A GPX or TCX saved with a `.fit` name is read as what it is. In **Settings**, choose another folder with your system's folder dialog, or turn watching off.
+- **Inbox folder.** Sweatmark watches `~/Sweatmark Inbox` while it runs (`Inbox` inside the library folder when you use `--data-dir`): drop a file, a ZIP or an unzipped Apple Health export there and it is imported within seconds, with a notice when it holds a new personal best. Files stay where they are and are read once, also across restarts; a file that could not be read is tried once more after an hour, for example in case it was still downloading from a cloud folder. A GPX or TCX saved with a `.fit` name is read as what it is. In **Settings**, choose another folder with your system's folder dialog, or turn watching off.
 - **Apple Health.** The `export.zip` from the Health app (or its unzipped folder): every workout with heart rate, distance, power, pauses and the GPS route, read as a stream so a multi-gigabyte export works on a laptop. In the same pass: sleep, resting heart rate and HRV per day.
 - **Sleep and recovery.** From the Apple Health export: minutes asleep per night (in bed and awake are not counted, and overlapping records from the watch and the phone count once), resting heart rate and HRV (SDNN, as Apple records it) per day. **Progress** shows the last 7 days next to the 28 before and the weekly means. These are your own values against your own earlier values: no readiness score. They are as fresh as your last export.
 - **Workout detail.** Heart rate, pace or speed and power over time, laps, the route drawn from the GPS track (no map service is contacted) and data-quality notes. Gaps in the recording are left empty.
@@ -61,7 +63,7 @@ Double-click **`sandbox.command`** (macOS) or **`sandbox.bat`** (Windows), or ru
 - **Goal and plan, versus what you did.** Each planned session is matched to a workout of the same sport on the same day: *done*, *different* (duration more than 25% off), *missed* or *upcoming*. Weekly totals show recorded against planned minutes. Put the plan in your calendar (`.ics`) or on your watch: each upcoming session as a `.fit` workout. Sessions can have steps (warm-up, `5 × (3 min @ 4:10–4:22/km + 2 min recovery)`, cool-down) with pace, heart-rate or power targets; the watch follows them step by step. Once you have run one, the plan compares each planned repetition with the one the watch recorded: length against the plan, and whether the lap's average pace, heart rate or power was inside the target.
 - **Suggestions you control.** Approve all of a suggestion or only some changes, and leave a note. The assistant reads your note and what was kept.
 - **Every version kept.** Goal and plan keep their history. Bring back an earlier version with one click; it is saved as a new version.
-- **See what the assistant read.** The Plan page shows when an assistant last called FIT Studio and which tools it used, with their arguments but never the results.
+- **See what the assistant read.** The Plan page shows when an assistant last called Sweatmark and which tools it used, with their arguments but never the results.
 - **Diary.** Write down a question ("Is my heart rate lower at the same effort than in October?"), attach workouts as evidence, and close it with your own conclusion. A connected assistant can suggest an answer with the numbers, the workouts it used and what the data cannot tell; you keep or dismiss it, and the conclusion stays yours to write.
 - **Export and backup.** Compact or detailed JSON/JSONL for any AI tool, with GPS and device identifiers excluded unless you include them. A **context pack** puts goal, plan versus actual, weekly totals, recent sessions and your diary in one Markdown text to paste into any AI chat. One-click backup of the whole library, and restore.
 - **English and Italian** interface (button at the bottom of the sidebar). Install it as an app from the browser's address bar (Chrome, Edge, Safari's *Add to Dock*); it still runs only on your computer.
@@ -77,21 +79,21 @@ The **Plan** page shows the exact configuration for your computer and your clien
 ```json
 {
   "mcpServers": {
-    "fit-studio": {
-      "command": "/path/to/fit-studio/.venv/bin/python",
-      "args": ["/path/to/fit-studio/run.py", "--mcp"]
+    "sweatmark": {
+      "command": "/path/to/sweatmark/.venv/bin/python",
+      "args": ["/path/to/sweatmark/run.py", "--mcp"]
     }
   }
 }
 ```
 
-With pipx the command is `fit-studio` and the arguments are `["--mcp"]`. OpenCode, for example, takes the same command in `opencode.json`:
+With pipx the command is `sweatmark` and the arguments are `["--mcp"]`. OpenCode, for example, takes the same command in `opencode.json`:
 
 ```json
-{ "mcp": { "fit-studio": { "type": "local", "command": ["fit-studio", "--mcp"], "enabled": true } } }
+{ "mcp": { "sweatmark": { "type": "local", "command": ["sweatmark", "--mcp"], "enabled": true } } }
 ```
 
-**Clients that take a URL** (Open WebUI and others): on the Plan page choose **By URL** and **Start the HTTP server** (it starts again with FIT Studio until you stop it), or run `fit-studio --mcp-http`. It listens on `127.0.0.1:8767` and every request needs the library's token, as `Authorization: Bearer <token>` or inside the address (`http://127.0.0.1:8767/<token>/mcp`). **New token** locks out every client that has the old one.
+**Clients that take a URL** (Open WebUI and others): on the Plan page choose **By URL** and **Start the HTTP server** (it starts again with Sweatmark until you stop it), or run `sweatmark --mcp-http`. It listens on `127.0.0.1:8767` and every request needs the library's token, as `Authorization: Bearer <token>` or inside the address (`http://127.0.0.1:8767/<token>/mcp`). **New token** locks out every client that has the old one.
 
 **ChatGPT** connects only to servers on the internet. Without a connector: copy the **context pack** (Export page) into the chat; ChatGPT reads it, and you carry any change into the plan yourself. With a custom MCP connector, where your ChatGPT plan allows it: start MCP over HTTP (read-only is a good idea), open a tunnel to it yourself (for example `cloudflared tunnel --url http://127.0.0.1:8767`) and add the tunnel's address with the token path as a custom MCP connector. While the tunnel runs, anyone with that address can read your training summaries; stop it and make a new token when you are done.
 
@@ -114,16 +116,16 @@ With pipx the command is `fit-studio` and the arguments are `["--mcp"]`. OpenCod
 | `answer_diary_question` | Suggests an answer to an open diary question, with the workouts it cites and what the data cannot tell; you keep or dismiss it |
 | `get_proposal` | Your decision, your note, and which changes were kept |
 
-If you edit the plan while a suggestion is open, that suggestion becomes outdated: approving it can never overwrite a newer version. Suggestions expire after 72 hours. Use `--read-only` (or `FIT_STUDIO_MCP_READ_ONLY=1`) to remove `propose_change` and `answer_diary_question` entirely.
+If you edit the plan while a suggestion is open, that suggestion becomes outdated: approving it can never overwrite a newer version. Suggestions expire after 72 hours. Use `--read-only` (or `SWEATMARK_MCP_READ_ONLY=1`) to remove `propose_change` and `answer_diary_question` entirely.
 
-The approval step limits what the assistant can do **through FIT Studio's MCP tools**. It is not a sandbox. Any program running as your user can call the local dashboard or open the library file. That includes an assistant that can also run shell commands or edit files. Only give those broader permissions to assistants you trust.
+The approval step limits what the assistant can do **through Sweatmark's MCP tools**. It is not a sandbox. Any program running as your user can call the local dashboard or open the library file. That includes an assistant that can also run shell commands or edit files. Only give those broader permissions to assistants you trust.
 
 ## Your data
 
-- Everything stays in one SQLite file, `~/.fit-studio/library.sqlite3`, readable only by your user account: workouts and their original files, how they felt, gear, goal and plan with every version, suggestions and your decisions, the diary, which inbox files were already read, and what the assistant last called. Use `--data-dir` or `FIT_STUDIO_DATA` to put it somewhere else. Restoring a backup saves the current library first in `backups/` next to it.
-- The dashboard listens only on `127.0.0.1`. There is no account, no telemetry, and FIT Studio itself never calls an AI service: the assistant you connect does. The only request to the internet is the optional base map on Progress, off by default.
+- Everything stays in one SQLite file, `~/.sweatmark/library.sqlite3`, readable only by your user account: workouts and their original files, how they felt, gear, goal and plan with every version, suggestions and your decisions, the diary, which inbox files were already read, and what the assistant last called. Use `--data-dir` or `SWEATMARK_DATA` to put it somewhere else. Restoring a backup saves the current library first in `backups/` next to it.
+- The dashboard listens only on `127.0.0.1`. There is no account, no telemetry, and Sweatmark itself never calls an AI service: the assistant you connect does. The only request to the internet is the optional base map on Progress, off by default.
 - Data you let an assistant read goes to that assistant's provider under their terms.
-- FIT Studio shows data; it is not medical advice.
+- Sweatmark shows data; it is not medical advice.
 
 Limits: 32 MB per file (8 GB for a ZIP archive or an Apple Health export, 2 GB for a backup), 20,000 workouts per library. The inbox watches the newest 5,000 files in its folder.
 
@@ -133,13 +135,13 @@ Limits: 32 MB per file (8 GB for a ZIP archive or an Apple Health export, 2 GB f
 | --- | --- |
 | `--port 8766` | Use another port |
 | `--no-browser` | Do not open a browser tab |
-| `--data-dir PATH` | Library folder (`FIT_STUDIO_DATA`) |
-| `--watch PATH` | Watch this folder instead of the inbox chosen in Settings (`FIT_STUDIO_WATCH`) |
-| `--no-inbox` | Do not watch any folder (`FIT_STUDIO_NO_INBOX=1`) |
+| `--data-dir PATH` | Library folder (`SWEATMARK_DATA`) |
+| `--watch PATH` | Watch this folder instead of the inbox chosen in Settings (`SWEATMARK_WATCH`) |
+| `--no-inbox` | Do not watch any folder (`SWEATMARK_NO_INBOX=1`) |
 | `--mcp` | Run the MCP server on stdio instead of the dashboard |
 | `--mcp-http` | Run the MCP server over HTTP on `127.0.0.1:8767` (token required) instead of the dashboard |
-| `--read-only` | With `--mcp` or `--mcp-http`: no `propose_change` or `answer_diary_question` (`FIT_STUDIO_MCP_READ_ONLY=1`) |
-| `--sandbox` | Practice library with sample files and a guided tour (`~/FIT Studio Sandbox`, or `--data-dir`) |
+| `--read-only` | With `--mcp` or `--mcp-http`: no `propose_change` or `answer_diary_question` (`SWEATMARK_MCP_READ_ONLY=1`) |
+| `--sandbox` | Practice library with sample files and a guided tour (`~/Sweatmark Sandbox`, or `--data-dir`) |
 | `--reset` | With `--sandbox`: start the sandbox over |
 | `--version` | Print the version |
 
@@ -148,11 +150,11 @@ Limits: 32 MB per file (8 GB for a ZIP archive or an Apple Health export, 2 GB f
 ### Docker
 
 ```bash
-docker build -t fit-studio .
-docker run --rm -p 127.0.0.1:8765:8765 -v fit-studio-data:/data -v "$HOME/FIT Studio Inbox":/inbox fit-studio
+docker build -t sweatmark .
+docker run --rm -p 127.0.0.1:8765:8765 -v sweatmark-data:/data -v "$HOME/Sweatmark Inbox":/inbox sweatmark
 ```
 
-The dashboard has no login: publish the port on `127.0.0.1` only, as above. To use MCP over HTTP from the host, also publish `-p 127.0.0.1:8767:8767`. The container runs as an unprivileged user; the library lives in the `fit-studio-data` volume and files put in `~/FIT Studio Inbox` are imported automatically.
+The dashboard has no login: publish the port on `127.0.0.1` only, as above. To use MCP over HTTP from the host, also publish `-p 127.0.0.1:8767:8767`. The container runs as an unprivileged user; the library lives in the `sweatmark-data` volume and files put in `~/Sweatmark Inbox` are imported automatically.
 
 ## Supported files
 
@@ -162,7 +164,7 @@ The dashboard has no login: publish the port on `127.0.0.1` only, as above. To u
 - Apple Health exports (`export.zip` or the unzipped folder): workouts with heart rate, distance and power samples, pause events and the GPX route. Each workout keeps a small archive with its own part of the export as the original file.
 - ZIP archives such as a Strava bulk export: every supported file inside is imported on its own, `.gz` files included, and Strava's `activities.csv` names the sport when a file does not. XML files that declare entities are refused.
 - HealthKitExporter JSON (compact and earlier formats) and `fit-recap` archives.
-- FIT Studio archives and JSONL with one workout per line.
+- Sweatmark archives and JSONL with one workout per line.
 
 Splits are 1,000 m plus the final remainder, timed from cumulative distance and excluding pauses when the FIT timer events allow it. Swimming keeps the source's laps. Estimated values are marked in `split_quality`.
 
@@ -180,13 +182,13 @@ Splits are 1,000 m plus the final remainder, timed from cumulative distance and 
 ```bash
 .venv/bin/python -m pip install playwright && .venv/bin/python -m playwright install chromium
 .venv/bin/python -m unittest discover -s e2e -v
-.venv/bin/ruff check fit_studio tests e2e scripts run.py && .venv/bin/mypy
+.venv/bin/ruff check sweatmark tests e2e scripts run.py && .venv/bin/mypy
 ```
 
 `scripts/benchmark.py` builds a synthetic library and times the import and the main pages. With 5,000 workouts of one hour each (373 MB), importing takes 11.6 ms per workout, the library page 37 ms and personal bests 158 ms from cache (25 s once, in the background, after an update that changes how workouts are analysed), on an Apple-silicon laptop.
 
 ## License
 
-[Apache-2.0](LICENSE). The bundled fonts, Inter Tight and IBM Plex Mono, are under the SIL Open Font License ([texts](fit_studio/static/fonts)).
+[Apache-2.0](LICENSE). The bundled fonts, Inter Tight and IBM Plex Mono, are under the SIL Open Font License ([texts](sweatmark/static/fonts)).
 
 Made by [Matteo Masitto](https://masitto.it).

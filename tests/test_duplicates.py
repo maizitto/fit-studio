@@ -10,10 +10,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from fit_studio.app import create_app  # noqa: E402
-from fit_studio.duplicates import possible_duplicates  # noqa: E402
+from sweatmark.app import create_app  # noqa: E402
+from sweatmark.duplicates import possible_duplicates  # noqa: E402
 
-HEADERS = {"X-Fit-Studio": "1"}
+HEADERS = {"X-Sweatmark": "1"}
 
 
 def item(id, ts, dist=5000.0, dur=1500.0, sport="running"):
@@ -62,8 +62,8 @@ class ApiTests(unittest.TestCase):
 
     def test_left_out_of_counts_without_deleting(self):
         from datetime import date
-        from fit_studio.context import TrainingContext
-        from fit_studio.training import Training
+        from sweatmark.context import TrainingContext
+        from sweatmark.training import Training
         a, b, c = "a" * 24, "b" * 24, "c" * 24
         store = self.app.state.store
         gear = self.client.post("/api/gear", json={"name": "Shoe", "kind": "shoes"}, headers=HEADERS).json()
@@ -90,9 +90,9 @@ class ApiTests(unittest.TestCase):
 
     def test_records_ignore_the_second_recording(self):
         # Its own store: the app's startup thread fills the cache of self.app's store meanwhile.
-        from fit_studio.duplicates import exclude
-        from fit_studio.records import METHOD, new_records, workout_records
-        from fit_studio.store import LibraryStore
+        from sweatmark.duplicates import exclude
+        from sweatmark.records import METHOD, new_records, workout_records
+        from sweatmark.store import LibraryStore
         folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
         store = LibraryStore(folder.name)
@@ -112,7 +112,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.app.state.store.excluded_duplicates(), {})
 
     def test_assistant_sees_the_flag(self):
-        from fit_studio.mcp_server import build_server
+        from sweatmark.mcp_server import build_server
         server = build_server(self.folder.name)
         self.addCleanup(server._fit_store.close)
 
@@ -126,7 +126,7 @@ class ApiTests(unittest.TestCase):
                          {"a" * 24: ["b" * 24], "b" * 24: ["a" * 24], "c" * 24: None})
         detail = asyncio.run(call("get_workout", {"workout_id": "a" * 24}))
         self.assertEqual(detail["possible_duplicates"][0]["id"], "b" * 24)
-        from fit_studio.duplicates import exclude
+        from sweatmark.duplicates import exclude
         exclude(server._fit_store, "b" * 24, "a" * 24)
         listed = {w["id"]: w for w in asyncio.run(call("list_workouts", {}))["workouts"]}
         self.assertEqual(listed["b" * 24]["not_counted_duplicate_of"], "a" * 24)

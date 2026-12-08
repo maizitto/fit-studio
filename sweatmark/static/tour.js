@@ -2,11 +2,11 @@
 
 // Sandbox guided tour: the whole flow, step by step, on practice data. Uses helpers from app.js.
 
-const tourState = { data: null, result: null, running: false, ticked: new Set(JSON.parse(localStorage.getItem("fit-studio-tour") || "[]")) };
+const tourState = { data: null, result: null, running: false, ticked: new Set(JSON.parse(localStorage.getItem("sweatmark-tour") || "[]")) };
 
 const FLOW = [
   ["Your watch or phone", "exports a workout file (FIT, GPX, TCX, Apple Health)."],
-  ["Inbox folder", "FIT Studio picks it up by itself, once, and keeps the original."],
+  ["Inbox folder", "Sweatmark picks it up by itself, once, and keeps the original."],
   ["Library", "one file on this computer: workouts, how they felt, gear, goal, plan and every version, your diary."],
   ["Analysis", "best efforts, zones, cardiac drift, training load, measurement errors left out. Computed once, kept."],
   ["Assistant", "reads summaries over MCP (no GPS, identifiers or original files) and can only suggest: plan changes and diary answers."],
@@ -87,7 +87,7 @@ $("#tour-panel").addEventListener("change", (event) => {
   const id = event.target.dataset?.tick;
   if (!id) return;
   if (event.target.checked) tourState.ticked.add(id); else tourState.ticked.delete(id);
-  localStorage.setItem("fit-studio-tour", JSON.stringify([...tourState.ticked]));
+  localStorage.setItem("sweatmark-tour", JSON.stringify([...tourState.ticked]));
   renderTour();
 });
 
@@ -96,7 +96,7 @@ $("#tour-panel").addEventListener("click", async (event) => {
   if (!button) return;
   const [kind, value] = button.dataset.tour.split(":");
   const step = STEPS.find((s) => s.id === button.dataset.step);
-  if (step?.manual) { tourState.ticked.add(step.id); localStorage.setItem("fit-studio-tour", JSON.stringify([...tourState.ticked])); }
+  if (step?.manual) { tourState.ticked.add(step.id); localStorage.setItem("sweatmark-tour", JSON.stringify([...tourState.ticked])); }
   if (kind === "view") { showView(value); return; }
   if (kind === "open") {
     const newest = [...state.workouts].sort((a, b) => (b.ts || "").localeCompare(a.ts || ""))[0];

@@ -1,13 +1,13 @@
-"""A practice copy of FIT Studio: its own library, inbox and sample files, never your real data.
+"""A practice copy of Sweatmark: its own library, inbox and sample files, never your real data.
 
-    ~/FIT Studio Sandbox/
+    ~/Sweatmark Sandbox/
         library/            the sandbox library (synthetic example workouts, goal, plan, one suggestion, a diary question)
         Inbox/              watched while the sandbox runs
         Try these files/    files to drag into Inbox: a run with new bests and measurement errors,
                             an Apple Health export with cardiac drift, the same run again, a broken file
         README.txt
 
-`fit-studio --sandbox` creates it (or reuses it) and opens the guided tour. `--sandbox --reset`
+`sweatmark --sandbox` creates it (or reuses it) and opens the guided tour. `--sandbox --reset`
 starts over: only folders that carry the sandbox marker are removed.
 """
 from __future__ import annotations
@@ -19,16 +19,16 @@ import zipfile
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-MARKER = ".fit-studio-sandbox"
+MARKER = ".sweatmark-sandbox"
 SAMPLES = "Try these files"
 CENTER = (45.4720, 9.1780)  # a park loop; any place would do
 
-README = """FIT Studio sandbox
+README = """Sweatmark sandbox
 ==================
 
-A practice library with synthetic data. Nothing here touches your real FIT Studio library.
+A practice library with synthetic data. Nothing here touches your real Sweatmark library.
 
-1. FIT Studio is open in your browser, on the Tour page.
+1. Sweatmark is open in your browser, on the Tour page.
 2. Drag the files from "Try these files" into "Inbox": they are imported within seconds.
 3. Follow the Tour: workout analysis, training load, the example assistant's suggestion,
    your approval, and the files for your watch and calendar.
@@ -36,7 +36,7 @@ A practice library with synthetic data. Nothing here touches your real FIT Studi
 To connect a real assistant (Claude, ChatGPT, Codex, OpenCode...) to this sandbox, use the
 configuration on the Plan page while the sandbox runs: it points to this library.
 
-Start over:  fit-studio --sandbox --reset   (or sandbox.command --reset)
+Start over:  sweatmark --sandbox --reset   (or sandbox.command --reset)
 Delete it:   remove this folder.
 """
 
@@ -46,7 +46,7 @@ class SandboxProblem(ValueError):
 
 
 def default_root() -> Path:
-    return Path.home() / "FIT Studio Sandbox"
+    return Path.home() / "Sweatmark Sandbox"
 
 
 def paths(root: Path) -> dict[str, Path]:
@@ -66,7 +66,7 @@ def prepare(root: Path | None = None, reset: bool = False, today: date | None = 
             if where[key].exists():
                 shutil.rmtree(where[key])
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
-    (root / MARKER).write_text("FIT Studio sandbox: safe to delete.\n")
+    (root / MARKER).write_text("Sweatmark sandbox: safe to delete.\n")
     (root / "README.txt").write_text(README)
     where["inbox"].mkdir(exist_ok=True)
     where["samples"].mkdir(exist_ok=True)
@@ -134,7 +134,7 @@ def tempo_run_gpx(start: datetime) -> bytes:
         moment = (start + timedelta(seconds=t)).strftime("%Y-%m-%dT%H:%M:%SZ")
         rows.append(f'<trkpt lat="{lat:.6f}" lon="{lon:.6f}"><ele>{122 + math.sin(metres / 700) * 4:.1f}</ele><time>{moment}</time>'
                     f'<extensions><gpxtpx:TrackPointExtension><gpxtpx:hr>{hr}</gpxtpx:hr></gpxtpx:TrackPointExtension></extensions></trkpt>')
-    return ('<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="FIT Studio sandbox" '
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Sweatmark sandbox" '
             'xmlns="http://www.topografix.com/GPX/1/1" xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v1">'
             f'<trk><name>Tempo run (synthetic)</name><type>running</type><trkseg>{"".join(rows)}</trkseg></trk></gpx>').encode()
 
@@ -203,7 +203,7 @@ def write_samples(folder: Path, today: date) -> None:
 
 # -- Tour progress ---------------------------------------------------------------------
 
-EXAMPLE_CLIENT = "FIT Studio example assistant"
+EXAMPLE_CLIENT = "Sweatmark example assistant"
 
 
 def tour(store, context) -> dict:

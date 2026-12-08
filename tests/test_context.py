@@ -8,10 +8,10 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from fastapi.testclient import TestClient
-from fit_studio.app import create_app
-from fit_studio.context import ContextError, TrainingContext
-from fit_studio.demo import demo_workouts
-from fit_studio.store import LibraryStore
+from sweatmark.app import create_app
+from sweatmark.context import ContextError, TrainingContext
+from sweatmark.demo import demo_workouts
+from sweatmark.store import LibraryStore
 
 PLAN = {"sessions": [{"date": "2026-12-08", "sport": "running", "minutes": 40, "description": "Easy"},
                      {"date": "2026-12-10", "sport": "running", "minutes": 50, "description": "Tempo 3x8'"}]}
@@ -108,7 +108,7 @@ class ContextRules(unittest.TestCase):
             self.assertEqual(error.exception.code, code)
 
     def test_pending_suggestions_are_capped_and_reason_must_be_text(self):
-        from fit_studio.context import MAX_PENDING
+        from sweatmark.context import MAX_PENDING
         self.context.save("goal", 0, {"title": "Base"}, "")
         for n in range(MAX_PENDING):
             self.context.propose("goal", 1, {"title": f"Goal {n}"}, "Why", "assistant")
@@ -128,7 +128,7 @@ class ContextApi(unittest.TestCase):
         self.addCleanup(app.state.store.close)
         self.app = app
         self.client = TestClient(app, base_url="http://127.0.0.1")
-        self.headers = {"X-Fit-Studio": "1"}
+        self.headers = {"X-Sweatmark": "1"}
 
     def test_dashboard_edit_and_decision_flow(self):
         saved = self.client.put("/api/context/plan", json={"base_version": 0, "content": PLAN, "reason": "Start"},
@@ -159,8 +159,8 @@ class ContextApi(unittest.TestCase):
 
 class AssistantView(unittest.TestCase):
     def test_only_allowlisted_fields_reach_the_assistant(self):
-        from fit_studio.importers import parse_upload
-        from fit_studio.mcp_server import assistant_view
+        from sweatmark.importers import parse_upload
+        from sweatmark.mcp_server import assistant_view
 
         doc = {"v": 1, "sport": "running", "ts": "2026-03-01T07:00:00Z",
                "session": {"dist_m": 10000, "dur_s": 3000, "fc_avg": 150, "pace_avg": "5:00", "location_city": "Milano"},
@@ -231,7 +231,7 @@ class McpStdio(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("unknown client", activity["clients"])
 
     async def test_training_context_has_the_latest_decisions(self):
-        from fit_studio.mcp_server import build_server
+        from sweatmark.mcp_server import build_server
 
         folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
@@ -253,7 +253,7 @@ class McpStdio(unittest.IsolatedAsyncioTestCase):
                          ("rejected", "Keep the tempo, my legs were tired from Sunday"))
 
     async def test_read_only_mode_has_no_write_tool(self):
-        from fit_studio.mcp_server import build_server
+        from sweatmark.mcp_server import build_server
 
         folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)

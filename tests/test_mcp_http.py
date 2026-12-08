@@ -16,8 +16,8 @@ import httpx  # noqa: E402
 from mcp import ClientSession  # noqa: E402
 from mcp.client.streamable_http import streamable_http_client  # noqa: E402
 
-from fit_studio.mcp_http import HttpMcp, TOKEN_KEY, rotate_token  # noqa: E402
-from fit_studio.store import LibraryStore  # noqa: E402
+from sweatmark.mcp_http import HttpMcp, TOKEN_KEY, rotate_token  # noqa: E402
+from sweatmark.store import LibraryStore  # noqa: E402
 
 
 def free_port() -> int:

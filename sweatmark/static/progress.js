@@ -2,8 +2,8 @@
 
 // Progress: personal bests and aerobic efficiency (records.py). Uses helpers from app.js.
 
-const progressState = { months: localStorage.getItem("fit-studio-records-range") ?? "12", seq: 0,
-  basis: localStorage.getItem("fit-studio-load-basis") || "effort", mapSport: localStorage.getItem("fit-studio-map-sport") ?? "running", mapArea: 0, map: null };
+const progressState = { months: localStorage.getItem("sweatmark-records-range") ?? "12", seq: 0,
+  basis: localStorage.getItem("sweatmark-load-basis") || "effort", mapSport: localStorage.getItem("sweatmark-map-sport") ?? "running", mapArea: 0, map: null };
 
 const clock = (seconds) => {
   const total = Math.round(seconds), h = Math.floor(total / 3600), m = Math.floor(total % 3600 / 60), s = total % 60;
@@ -184,14 +184,14 @@ $("#progress-view").addEventListener("click", (event) => {
   const range = event.target.closest("[data-range]");
   if (range) {
     progressState.months = range.dataset.range;
-    localStorage.setItem("fit-studio-records-range", progressState.months);
+    localStorage.setItem("sweatmark-records-range", progressState.months);
     loadProgress();
     return;
   }
   const basis = event.target.closest("[data-basis]");
   if (basis) {
     progressState.basis = basis.dataset.basis;
-    localStorage.setItem("fit-studio-load-basis", progressState.basis);
+    localStorage.setItem("sweatmark-load-basis", progressState.basis);
     loadProgress();
     return;
   }
@@ -204,7 +204,7 @@ $("#progress-view").addEventListener("click", (event) => {
   if (!sport && !area) return;
   if (sport) {
     progressState.mapSport = sport.dataset.mapSport; progressState.mapArea = 0;
-    localStorage.setItem("fit-studio-map-sport", progressState.mapSport);
+    localStorage.setItem("sweatmark-map-sport", progressState.mapSport);
   } else progressState.mapArea = Number(area.dataset.mapArea);
   loadHeatmap().catch((error) => toast(error.message, true));
 });

@@ -11,10 +11,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from fit_studio import app as app_module  # noqa: E402
-from fit_studio.app import NoFolderDialog, choose_folder, create_app  # noqa: E402
+from sweatmark import app as app_module  # noqa: E402
+from sweatmark.app import NoFolderDialog, choose_folder, create_app  # noqa: E402
 
-HEADERS = {"X-Fit-Studio": "1"}
+HEADERS = {"X-Sweatmark": "1"}
 
 
 def finished(stdout: str, code: int = 0) -> subprocess.CompletedProcess:

@@ -11,11 +11,11 @@ sys.path.insert(0, str(ROOT))
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from fit_studio.app import create_app  # noqa: E402
-from fit_studio.demo import demo_workouts  # noqa: E402
-from fit_studio.importers import SAMPLE_FIELDS  # noqa: E402
-from fit_studio.records import METHOD, best_distances, best_powers, efficiency, records  # noqa: E402
-from fit_studio.store import LibraryStore  # noqa: E402
+from sweatmark.app import create_app  # noqa: E402
+from sweatmark.demo import demo_workouts  # noqa: E402
+from sweatmark.importers import SAMPLE_FIELDS  # noqa: E402
+from sweatmark.records import METHOD, best_distances, best_powers, efficiency, records  # noqa: E402
+from sweatmark.store import LibraryStore  # noqa: E402
 
 TODAY = date(2026, 12, 7)
 
@@ -135,7 +135,7 @@ class RecordsApiTests(unittest.TestCase):
         folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
         client = TestClient(create_app(folder.name), base_url="http://127.0.0.1")
-        client.post("/api/demo", headers={"X-Fit-Studio": "1"})
+        client.post("/api/demo", headers={"X-Sweatmark": "1"})
         body = client.get("/api/records").json()
         self.assertEqual(len(body["running"]), 6)
         self.assertEqual(client.get("/api/records?months=0").status_code, 400)

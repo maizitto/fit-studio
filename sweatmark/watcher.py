@@ -65,7 +65,7 @@ class FolderWatcher:
     def start(self):
         if not self.folder.is_dir():
             raise ValueError(f"The folder to watch does not exist: {self.folder}")
-        self._thread = threading.Thread(target=self._run, name="fit-studio-watch", daemon=True)
+        self._thread = threading.Thread(target=self._run, name="sweatmark-watch", daemon=True)
         self._thread.start()
 
     def stop(self):

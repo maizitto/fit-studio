@@ -10,9 +10,9 @@ sys.path.insert(0, str(ROOT))
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from fit_studio.app import create_app  # noqa: E402
-from fit_studio.demo import demo_workouts  # noqa: E402
-from fit_studio.splits import FIELDS, SplitProblem, custom_splits  # noqa: E402
+from sweatmark.app import create_app  # noqa: E402
+from sweatmark.demo import demo_workouts  # noqa: E402
+from sweatmark.splits import FIELDS, SplitProblem, custom_splits  # noqa: E402
 
 DIST, DUR = FIELDS.index("dist_m"), FIELDS.index("dur_s")
 
@@ -78,7 +78,7 @@ class SplitApiTests(unittest.TestCase):
         self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.client = TestClient(create_app(self.folder.name), base_url="http://127.0.0.1")
         self.client.__enter__()
-        self.client.post("/api/demo", headers={"X-Fit-Studio": "1"})
+        self.client.post("/api/demo", headers={"X-Sweatmark": "1"})
         self.run_id = next(w["id"] for w in self.client.get("/api/workouts").json()["workouts"] if w["sport"] == "running")
 
     def tearDown(self):

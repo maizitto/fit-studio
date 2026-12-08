@@ -3,9 +3,9 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "fit-studio"
+name = "sweatmark"
 dynamic = ["version"]
-description = "A local library of your workouts. An AI assistant reads it over MCP and proposes plan changes; you approve or reject each one."
+description = "One shared memory of your training for all your AI agents. They read it over MCP and propose plan changes; you approve or reject each one."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
@@ -28,20 +28,20 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/maizitto/fit-studio"
+Homepage = "https://github.com/maizitto/sweatmark"
 Author = "https://masitto.it"
 
 [project.scripts]
-fit-studio = "fit_studio.cli:main"
+sweatmark = "sweatmark.cli:main"
 
 [tool.setuptools]
-packages = ["fit_studio"]
+packages = ["sweatmark"]
 
 [tool.setuptools.dynamic]
-version = { attr = "fit_studio.__version__" }
+version = { attr = "sweatmark.__version__" }
 
 [tool.setuptools.package-data]
-fit_studio = ["static/*", "static/fonts/*"]
+sweatmark = ["static/*", "static/fonts/*"]
 
 [tool.ruff]
 line-length = 160
@@ -59,6 +59,6 @@ ignore = ["E741", "E731", "B905"]
 
 [tool.mypy]
 python_version = "3.11"
-files = ["fit_studio"]
+files = ["sweatmark"]
 ignore_missing_imports = true
 warn_unused_ignores = true

@@ -55,7 +55,7 @@ def export_workout(workout, profile="compact", include_gps=False, include_identi
     if profile == "compact":
         for key in ["source_data", "samples", "record", "records", "route", "routes", "gps", "track", "trackpoints"]:
             item.pop(key, None)
-    item["schema"] = "fit-studio/workout/1"
+    item["schema"] = "sweatmark/workout/1"
     return redact(item, include_gps, include_identifiers)
 
 
@@ -66,7 +66,7 @@ def build_export(workouts, profile="compact", format="json", include_gps=False, 
     if format == "jsonl":
         text = "\n".join(json.dumps(item, ensure_ascii=False, separators=(",", ":"), allow_nan=False) for item in items) + "\n"
     else:
-        document = {"schema": "fit-studio/archive/1", "generated": datetime.now(timezone.utc).isoformat(),
+        document = {"schema": "sweatmark/archive/1", "generated": datetime.now(timezone.utc).isoformat(),
                     "profile": profile, "count": len(items),
                     "conventions": {"missing": "null means unavailable; source legacy-zero warnings still apply",
                                     "history_coverage": "imported_files_only", "physiological_metrics": "not inferred",

@@ -36,7 +36,7 @@ function toast(message, error = false) {
 }
 
 async function api(path, options = {}) {
-  const response = await fetch(path, { ...options, headers: { "X-Fit-Studio": "1", ...options.headers } });
+  const response = await fetch(path, { ...options, headers: { "X-Sweatmark": "1", ...options.headers } });
   if (!response.ok) {
     let message = t("Request failed ({status}).", { status: response.status });
     try { const data = await response.json(); if (typeof data.detail === "string") message = t(data.detail); } catch (_) { /* Keep the HTTP error. */ }
@@ -282,7 +282,7 @@ $("#detail-card").addEventListener("submit", async (event) => {
 
 const SPLIT_CHOICES = [["", "Saved splits"], ["m:400", "400 m"], ["m:500", "500 m"], ["m:1609.344", "1 mile"], ["m:2000", "2 km"], ["m:5000", "5 km"],
   ["s:60", "1 min"], ["s:300", "5 min"], ["s:600", "10 min"], ["custom", "Custom…"]];
-const splitChoice = () => localStorage.getItem("fit-studio-split") || "";
+const splitChoice = () => localStorage.getItem("sweatmark-split") || "";
 
 function lapRowsTable(fields, rows, firstLabel, showAll = false) {
   const columns = [["i", firstLabel], ["dist_m", "METRES"], ["dur_s", "TIME"], ["pace", "/KM"], ["fc_avg", "BPM"], ["power", "WATT"]];
@@ -409,7 +409,7 @@ $("#detail-card").addEventListener("change", (event) => {
   if (event.target.id !== "split-choice") return;
   const value = event.target.value;
   if (value === "custom") { $("#split-custom").hidden = false; $("#split-amount").focus(); return; }
-  localStorage.setItem("fit-studio-split", value);
+  localStorage.setItem("sweatmark-split", value);
   renderDetail();
 });
 
@@ -419,7 +419,7 @@ $("#detail-card").addEventListener("submit", (event) => {
   const amount = Number($("#split-amount").value);
   const unit = $("#split-unit").value;
   if (!(amount > 0)) { toast(t("Enter a length greater than zero."), true); return; }
-  localStorage.setItem("fit-studio-split", `custom:${Number(amount.toFixed(3))} ${unit}`);
+  localStorage.setItem("sweatmark-split", `custom:${Number(amount.toFixed(3))} ${unit}`);
   renderDetail();
 });
 
@@ -601,7 +601,7 @@ async function updatePreview() {
   $("#export-count").textContent = t(selected.length === 1 ? "1 workout" : "{n} workouts", { n: selected.length });
   const sports = [...new Set(selected.map((w) => w.sport))];
   $("#export-sport-summary").innerHTML = sports.map((sport) => `<span class="sport-chip">${icon(iconName(sport))}${escape(sportName(sport))} · ${selected.filter((w) => w.sport === sport).length}</span>`).join("");
-  $("#export-filename").textContent = `fit-studio-${options.profile}.${options.format}`;
+  $("#export-filename").textContent = `sweatmark-${options.profile}.${options.format}`;
   $("#preview-truncated").hidden = true;
   if (!selected.length) {
     $("#json-preview").textContent = t("Select at least one session in the library.");
@@ -628,7 +628,7 @@ async function downloadExport() {
     const response = await api("/api/export", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(options) });
     const url = URL.createObjectURL(await response.blob());
     const link = document.createElement("a");
-    link.href = url; link.download = `fit-studio-${options.profile}.${options.format}`;
+    link.href = url; link.download = `sweatmark-${options.profile}.${options.format}`;
     document.body.append(link); link.click(); link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 15000);
     toast("Export ready. The download has started.");
@@ -788,7 +788,7 @@ let seenRecords = null;
 async function pollStatus() {
   try {
     const status = await (await api("/api/status")).json();
-    $("#app-version").textContent = `FIT Studio · v${status.version}${status.sandbox ? ` · ${t("sandbox")}` : ""}`;
+    $("#app-version").textContent = `Sweatmark · v${status.version}${status.sandbox ? ` · ${t("sandbox")}` : ""}`;
     $("#nav-tour").hidden = !status.sandbox;
     if (status.sandbox && state.view === "tour") window.loadTour?.(true);
     const watch = status.watch;
@@ -827,4 +827,4 @@ refresh().then(() => {
   const linked = location.hash.slice(1);
   if (["plan", "diary", "progress", "export", "settings", "tour"].includes(linked)) showView(linked);
   pollStatus();
-}).catch(() => toast("Local server not reachable. Start FIT Studio and reload the page.", true));
+}).catch(() => toast("Local server not reachable. Start Sweatmark and reload the page.", true));

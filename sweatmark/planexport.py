@@ -1,4 +1,4 @@
-"""The current plan outside FIT Studio: a calendar file (.ics) and workout files (.fit) for a watch.
+"""The current plan outside Sweatmark: a calendar file (.ics) and workout files (.fit) for a watch.
 
 Both are written from the approved plan only. A session with steps (warm-up, repeats,
 targets for pace, heart rate or power) becomes the same steps on the watch. A session
@@ -200,8 +200,8 @@ def plan_calendar(plan: dict, sport_names: dict | None = None, stamp: datetime |
     """All-day events, one per planned session. UIDs are stable, so importing again updates events."""
     stamp_text = (stamp or datetime.now(timezone.utc)).strftime("%Y%m%dT%H%M%SZ")
     names = sport_names or {}
-    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//FIT Studio//Training plan//EN", "CALSCALE:GREGORIAN",
-             "METHOD:PUBLISH", f"X-WR-CALNAME:{_ics_text('FIT Studio plan')}"]
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Sweatmark//Training plan//EN", "CALSCALE:GREGORIAN",
+             "METHOD:PUBLISH", f"X-WR-CALNAME:{_ics_text('Sweatmark plan')}"]
     counts: dict[tuple, int] = {}
     for session in plan["content"].get("sessions", []):
         day = date.fromisoformat(session["date"])
@@ -211,11 +211,11 @@ def plan_calendar(plan: dict, sport_names: dict | None = None, stamp: datetime |
         sport = names.get(session.get("sport"), session.get("sport") or "")
         title = f"{sport} {session['minutes']} min" + (f" · {session['description']}" if session.get("description") else "")
         detail = "\n".join(part for part in [session.get("description") or "", steps_text(session.get("steps") or [])] if part)
-        lines += ["BEGIN:VEVENT", f"UID:{uid}@fit-studio.local", f"DTSTAMP:{stamp_text}",
+        lines += ["BEGIN:VEVENT", f"UID:{uid}@sweatmark.local", f"DTSTAMP:{stamp_text}",
                   f"DTSTART;VALUE=DATE:{day.strftime('%Y%m%d')}",
                   f"DTEND;VALUE=DATE:{date.fromordinal(day.toordinal() + 1).strftime('%Y%m%d')}",
                   f"SUMMARY:{_ics_text(title)}",
-                  "DESCRIPTION:" + _ics_text(f"{detail}\n(FIT Studio plan, version {plan['version']})".strip()),
+                  "DESCRIPTION:" + _ics_text(f"{detail}\n(Sweatmark plan, version {plan['version']})".strip()),
                   "TRANSP:TRANSPARENT", "END:VEVENT"]
     lines.append("END:VCALENDAR")
     return "\r\n".join(_fold(line) for line in lines) + "\r\n"

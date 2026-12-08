@@ -1,5 +1,5 @@
 #!/bin/sh
-# FIT Studio for Linux (and macOS from a terminal): sh start.sh
+# Sweatmark for Linux (and macOS from a terminal): sh start.sh
 set -eu
 cd "$(dirname "$0")"
 
@@ -13,7 +13,7 @@ for candidate in python3.14 python3.13 python3.12 python3.11 python3; do
   fi
 done
 if [ -z "$PYTHON" ]; then
-  echo "FIT Studio needs Python 3.11 or later: https://www.python.org/downloads/"
+  echo "Sweatmark needs Python 3.11 or later: https://www.python.org/downloads/"
   exit 1
 fi
 
@@ -27,7 +27,7 @@ fi
 STAMP=.venv/.requirements.sha256
 WANTED="$("$PYTHON" -c 'import hashlib,sys; print(hashlib.sha256(open("requirements.txt","rb").read()).hexdigest())')"
 if [ ! -f "$STAMP" ] || [ "$(cat "$STAMP")" != "$WANTED" ]; then
-  echo "Setting up FIT Studio: downloading dependencies (first launch or after an update)."
+  echo "Setting up Sweatmark: downloading dependencies (first launch or after an update)."
   .venv/bin/python -m pip install -q --disable-pip-version-check -r requirements.txt
   echo "$WANTED" > "$STAMP"
 fi

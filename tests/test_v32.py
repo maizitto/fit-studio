@@ -1,4 +1,4 @@
-"""FIT Studio 3.2: Apple Health import, the inbox folder, structured sessions, data cleaning,
+"""Sweatmark 3.2: Apple Health import, the inbox folder, structured sessions, data cleaning,
 aerobic decoupling, training load, gear, comparison, routes map and new personal bests."""
 import io
 import json
@@ -17,23 +17,23 @@ sys.path.insert(0, str(ROOT))
 import fitparse  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from fit_studio.analysis import decoupling, hr_histogram  # noqa: E402
-from fit_studio.app import create_app  # noqa: E402
-from fit_studio.cleaning import distance_segments, hr_spikes  # noqa: E402
-from fit_studio.compare import compare  # noqa: E402
-from fit_studio.context import ContextError, TrainingContext, normalize, steps_text  # noqa: E402
-from fit_studio.heatmap import heatmap  # noqa: E402
-from fit_studio.importers import ImportProblem, from_messages  # noqa: E402
-from fit_studio.ingest import import_archive  # noqa: E402
-from fit_studio.load import training_load  # noqa: E402
-from fit_studio.planexport import plan_calendar, workout_fit  # noqa: E402
-from fit_studio.records import METHOD, best_distances, fill_cache, new_records, workout_records  # noqa: E402
-from fit_studio.splits import active_intervals  # noqa: E402
-from fit_studio.store import GearProblem, LibraryStore  # noqa: E402
-from fit_studio.training import SPORT_ALIASES  # noqa: E402
-from fit_studio.watcher import FolderWatcher, check_folder  # noqa: E402
+from sweatmark.analysis import decoupling, hr_histogram  # noqa: E402
+from sweatmark.app import create_app  # noqa: E402
+from sweatmark.cleaning import distance_segments, hr_spikes  # noqa: E402
+from sweatmark.compare import compare  # noqa: E402
+from sweatmark.context import ContextError, TrainingContext, normalize, steps_text  # noqa: E402
+from sweatmark.heatmap import heatmap  # noqa: E402
+from sweatmark.importers import ImportProblem, from_messages  # noqa: E402
+from sweatmark.ingest import import_archive  # noqa: E402
+from sweatmark.load import training_load  # noqa: E402
+from sweatmark.planexport import plan_calendar, workout_fit  # noqa: E402
+from sweatmark.records import METHOD, best_distances, fill_cache, new_records, workout_records  # noqa: E402
+from sweatmark.splits import active_intervals  # noqa: E402
+from sweatmark.store import GearProblem, LibraryStore  # noqa: E402
+from sweatmark.training import SPORT_ALIASES  # noqa: E402
+from sweatmark.watcher import FolderWatcher, check_folder  # noqa: E402
 
-HEADERS = {"X-Fit-Studio": "1"}
+HEADERS = {"X-Sweatmark": "1"}
 
 
 def run(start: datetime, minutes: int, pace_s_km: float, hr=lambda t: 140, lat0=45.0, lon0=9.0, sport="running",

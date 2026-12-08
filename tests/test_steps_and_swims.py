@@ -11,11 +11,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import fitparse  # noqa: E402
 
-from fit_studio.importers import message_groups, parse_json_document  # noqa: E402
-from fit_studio.planexport import workout_fit  # noqa: E402
-from fit_studio.records import METHOD, _clean, fill_cache, upgrade_swims, workout_bests  # noqa: E402
-from fit_studio.store import LibraryStore  # noqa: E402
-from fit_studio.structured import read_steps, steps_from_fit  # noqa: E402
+from sweatmark.importers import message_groups, parse_json_document  # noqa: E402
+from sweatmark.planexport import workout_fit  # noqa: E402
+from sweatmark.records import METHOD, _clean, fill_cache, upgrade_swims, workout_bests  # noqa: E402
+from sweatmark.store import LibraryStore  # noqa: E402
+from sweatmark.structured import read_steps, steps_from_fit  # noqa: E402
 
 T0 = datetime(2026, 11, 10, 7, 0, tzinfo=timezone.utc)
 PLAN = {"date": "2026-11-10", "sport": "running", "minutes": 27, "steps": [
@@ -105,8 +105,8 @@ class StructuredTests(unittest.TestCase):
 
 class PlanRepsTests(unittest.TestCase):
     def setUp(self):
-        from fit_studio.context import TrainingContext
-        from fit_studio.training import Training
+        from sweatmark.context import TrainingContext
+        from sweatmark.training import Training
         folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
         self.store = LibraryStore(folder.name)
@@ -115,7 +115,7 @@ class PlanRepsTests(unittest.TestCase):
         self.training = Training(self.store, self.context, zone=timezone.utc)
 
     def test_planned_work_steps_expand_repeats(self):
-        from fit_studio.repcompare import planned_work
+        from sweatmark.repcompare import planned_work
         self.assertEqual(len(planned_work(PLAN["steps"])), 2)
         self.assertEqual(planned_work([]), [])
 

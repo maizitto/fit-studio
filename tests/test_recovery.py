@@ -11,12 +11,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from fit_studio.app import create_app  # noqa: E402
-from fit_studio.importers import ImportProblem  # noqa: E402
-from fit_studio.ingest import import_archive  # noqa: E402
-from fit_studio.pack import build_pack, to_markdown  # noqa: E402
-from fit_studio.recovery import recovery  # noqa: E402
-from fit_studio.store import LibraryStore  # noqa: E402
+from sweatmark.app import create_app  # noqa: E402
+from sweatmark.importers import ImportProblem  # noqa: E402
+from sweatmark.ingest import import_archive  # noqa: E402
+from sweatmark.pack import build_pack, to_markdown  # noqa: E402
+from sweatmark.recovery import recovery  # noqa: E402
+from sweatmark.store import LibraryStore  # noqa: E402
 
 SLEEP = "HKCategoryTypeIdentifierSleepAnalysis"
 
@@ -122,9 +122,9 @@ class RecoveryTests(unittest.TestCase):
         today = date.today().isoformat()
         app.state.store.save_daily_health([{"day": today, "sleep_min": 450, "resting_hr": 51, "hrv_sdnn_ms": 48}])
         self.assertEqual(client.get("/api/recovery").json()["days"][-1]["day"], today)
-        from fit_studio.context import TrainingContext
-        from fit_studio.diary import Diary
-        from fit_studio.training import Training
+        from sweatmark.context import TrainingContext
+        from sweatmark.diary import Diary
+        from sweatmark.training import Training
         store = app.state.store
         context = TrainingContext(store)
         text = to_markdown(build_pack(store, context, Training(store, context), Diary(store), weeks=4), "en")

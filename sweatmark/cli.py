@@ -1,4 +1,4 @@
-"""Command line: `fit-studio` (installed), `python -m fit_studio` or `python run.py`."""
+"""Command line: `sweatmark` (installed), `python -m sweatmark` or `python run.py`."""
 from __future__ import annotations
 
 import argparse
@@ -12,30 +12,30 @@ from pathlib import Path
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="fit-studio",
-                                     description="FIT Studio: your training library, with plan changes you approve.")
+    parser = argparse.ArgumentParser(prog="sweatmark",
+                                     description="Sweatmark: your training library, with plan changes you approve.")
     parser.add_argument("--port", type=int, default=None, help="Dashboard port (default 8765; 8767 with --mcp-http)")
     parser.add_argument("--no-browser", action="store_true", help="Do not open a browser tab")
     parser.add_argument("--data-dir", type=Path,
-                        help="Folder for the library (default: $FIT_STUDIO_DATA or ~/.fit-studio)")
-    parser.add_argument("--watch", type=Path, default=os.environ.get("FIT_STUDIO_WATCH") or None,
-                        help="Import new workout files from this folder for this run, instead of the inbox ($FIT_STUDIO_WATCH)")
-    parser.add_argument("--no-inbox", action="store_true", default=os.environ.get("FIT_STUDIO_NO_INBOX") == "1",
-                        help="Do not watch the inbox folder ($FIT_STUDIO_NO_INBOX=1)")
+                        help="Folder for the library (default: $SWEATMARK_DATA or ~/.sweatmark)")
+    parser.add_argument("--watch", type=Path, default=os.environ.get("SWEATMARK_WATCH") or None,
+                        help="Import new workout files from this folder for this run, instead of the inbox ($SWEATMARK_WATCH)")
+    parser.add_argument("--no-inbox", action="store_true", default=os.environ.get("SWEATMARK_NO_INBOX") == "1",
+                        help="Do not watch the inbox folder ($SWEATMARK_NO_INBOX=1)")
     parser.add_argument("--mcp", action="store_true",
                         help="Run the MCP server on stdio for an AI assistant instead of the dashboard")
     parser.add_argument("--mcp-http", action="store_true",
                         help="Run the MCP server over HTTP on 127.0.0.1 (token required) for clients that take a URL")
     parser.add_argument("--read-only", action="store_true", default=None,
-                        help="With --mcp or --mcp-http: no propose_change tool ($FIT_STUDIO_MCP_READ_ONLY=1)")
+                        help="With --mcp or --mcp-http: no propose_change tool ($SWEATMARK_MCP_READ_ONLY=1)")
     parser.add_argument("--sandbox", action="store_true",
-                        help="Practice with a separate library, sample files and a guided tour (in ~/FIT Studio Sandbox, or --data-dir)")
+                        help="Practice with a separate library, sample files and a guided tour (in ~/Sweatmark Sandbox, or --data-dir)")
     parser.add_argument("--reset", action="store_true", help="With --sandbox: start the sandbox over")
     parser.add_argument("--version", action="store_true", help="Print the version and exit")
     args = parser.parse_args(argv)
     if args.version:
         from . import __version__
-        print(f"FIT Studio {__version__}")
+        print(f"Sweatmark {__version__}")
         return 0
     if args.mcp:
         # stdout belongs to the MCP protocol: print nothing else.
@@ -54,7 +54,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             where = prepare(args.data_dir, reset=args.reset)
         except SandboxProblem as error:
-            print(f"FIT Studio: {error}", file=sys.stderr)
+            print(f"Sweatmark: {error}", file=sys.stderr)
             return 2
         args.data_dir, args.watch, args.no_inbox, start_page = where["library"], None, False, "/#tour"
         print(f"\n  SANDBOX: practice data in {where['root']}\n  Drag the files from \"{where['samples'].name}\" into \"{where['inbox'].name}\".",
@@ -73,14 +73,14 @@ def main(argv: list[str] | None = None) -> int:
     try:
         app = create_app(args.data_dir, watch=args.watch, inbox=not args.no_inbox, mcp_http=True)
     except ValueError as error:
-        print(f"FIT Studio: {error}", file=sys.stderr)
+        print(f"Sweatmark: {error}", file=sys.stderr)
         return 2
     # In a container the server must listen on all of the container's interfaces; publish the
     # port on the host's loopback only (docker run -p 127.0.0.1:8765:8765).
-    host = "0.0.0.0" if os.environ.get("FIT_STUDIO_CONTAINER") == "1" else "127.0.0.1"  # noqa: S104
+    host = "0.0.0.0" if os.environ.get("SWEATMARK_CONTAINER") == "1" else "127.0.0.1"  # noqa: S104
     url = f"http://127.0.0.1:{args.port}"
     watching = f"  Watching: {app.state.watcher.folder}\n" if app.state.watcher else ""
-    print(f"\n  FIT Studio → {url}\n  Library: {app.state.store.path}\n{watching}"
+    print(f"\n  Sweatmark → {url}\n  Library: {app.state.store.path}\n{watching}"
           "  Stored on this computer only. Press Ctrl+C to stop.\n", flush=True)
     if not args.no_browser:
         def open_browser():

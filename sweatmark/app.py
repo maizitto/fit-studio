@@ -56,7 +56,7 @@ MAX_ARCHIVE_BYTES = 8 * 1024 * 1024 * 1024
 MAX_JSON_BYTES = 1024 * 1024
 LOCAL_HOSTS = ["127.0.0.1", "localhost", "[::1]"]
 # In a container the servers listen on all of the container's interfaces; publish ports on the host's loopback only.
-LISTEN_HOST = "0.0.0.0" if os.environ.get("FIT_STUDIO_CONTAINER") == "1" else "127.0.0.1"  # noqa: S104
+LISTEN_HOST = "0.0.0.0" if os.environ.get("SWEATMARK_CONTAINER") == "1" else "127.0.0.1"  # noqa: S104
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 
 
@@ -73,7 +73,7 @@ def open_folder(folder: Path) -> dict:
 
 
 class NoFolderDialog(Exception):
-    """This computer has no folder dialog FIT Studio can open (a container, or Linux without zenity or kdialog)."""
+    """This computer has no folder dialog Sweatmark can open (a container, or Linux without zenity or kdialog)."""
 
 
 def choose_folder(start: Path, prompt: str = "Folder to watch for new workouts") -> str | None:
@@ -91,9 +91,9 @@ def choose_folder(start: Path, prompt: str = "Folder to watch for new workouts")
     elif os.name == "nt":
         command = ["powershell", "-NoProfile", "-STA", "-Command",
                    "Add-Type -AssemblyName System.Windows.Forms; [Console]::OutputEncoding = [Text.Encoding]::UTF8; "
-                   "$d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = $env:FIT_STUDIO_PROMPT; "
-                   "$d.SelectedPath = $env:FIT_STUDIO_START; if ($d.ShowDialog() -eq 'OK') { $d.SelectedPath }"]
-        env = {**os.environ, "FIT_STUDIO_PROMPT": prompt, "FIT_STUDIO_START": str(start)}
+                   "$d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = $env:SWEATMARK_PROMPT; "
+                   "$d.SelectedPath = $env:SWEATMARK_START; if ($d.ShowDialog() -eq 'OK') { $d.SelectedPath }"]
+        env = {**os.environ, "SWEATMARK_PROMPT": prompt, "SWEATMARK_START": str(start)}
     elif shutil.which("zenity"):
         command = ["zenity", "--file-selection", "--directory", f"--title={prompt}", f"--filename={start}{os.sep}"]
     elif shutil.which("kdialog"):
@@ -123,7 +123,7 @@ def default_inbox(store: LibraryStore) -> Path:
     """The folder watched unless the athlete chooses another: visible in the home folder for the
     default library, inside the library folder for any other."""
     if store.data_dir.resolve() == default_data_dir().resolve():
-        return Path.home() / "FIT Studio Inbox"
+        return Path.home() / "Sweatmark Inbox"
     return store.data_dir / "Inbox"
 
 
@@ -132,7 +132,7 @@ def create_app(data_dir: Path | str | None = None, watch: Path | str | None = No
     """watch: a folder given on the command line, for this run only. inbox: watch the folder saved in
     settings, or the default inbox (created if missing), unless the athlete turned watching off.
     mcp_http: start the MCP server over HTTP if the athlete turned it on in Settings."""
-    app = FastAPI(title="FIT Studio", docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="Sweatmark", docs_url=None, redoc_url=None, openapi_url=None)
     store = LibraryStore(data_dir)
     app.state.store = store
     app.state.watcher = None
@@ -165,7 +165,7 @@ def create_app(data_dir: Path | str | None = None, watch: Path | str | None = No
         app.state.mcp_http.start(store.setting("mcp_http_port", MCP_HTTP_PORT), store.setting("mcp_http_read_only", False))
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOCAL_HOSTS)
     # Best efforts for workouts imported by an older version, computed once in the background.
-    threading.Thread(target=_quietly, args=(fill_cache, store), name="fit-studio-bests", daemon=True).start()
+    threading.Thread(target=_quietly, args=(fill_cache, store), name="sweatmark-bests", daemon=True).start()
 
     @app.middleware("http")
     async def local_requests(request: Request, call_next):
@@ -175,7 +175,7 @@ def create_app(data_dir: Path | str | None = None, watch: Path | str | None = No
             origin = request.headers.get("origin")
             if origin and (urlparse(origin).netloc != request.headers.get("host") or urlparse(origin).scheme != "http"):
                 return JSONResponse({"detail": "Cross-origin requests are not allowed."}, status_code=403)
-            if request.headers.get("x-fit-studio") != "1":
+            if request.headers.get("x-sweatmark") != "1":
                 return JSONResponse({"detail": "Invalid local request."}, status_code=403)
         response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
@@ -192,10 +192,10 @@ def create_app(data_dir: Path | str | None = None, watch: Path | str | None = No
 
     @app.get("/api/status")
     def status():
-        args = [str(RUN_SCRIPT), "--mcp"] if IN_CHECKOUT else ["-m", "fit_studio", "--mcp"]
+        args = [str(RUN_SCRIPT), "--mcp"] if IN_CHECKOUT else ["-m", "sweatmark", "--mcp"]
         if store.data_dir != default_data_dir():
             args += ["--data-dir", str(store.data_dir)]
-        return {"name": "FIT Studio", "version": __version__, "storage": "sqlite",
+        return {"name": "Sweatmark", "version": __version__, "storage": "sqlite",
                 "network": "loopback", "library": store.stats(), "data_dir": str(store.data_dir),
                 "mcp": {"command": sys.executable, "args": args}, "sandbox": bool(store.setting("sandbox", False)),
                 "watch": app.state.watcher.state if app.state.watcher else None}
@@ -267,7 +267,7 @@ def create_app(data_dir: Path | str | None = None, watch: Path | str | None = No
     @app.put("/api/watch")
     async def put_watch(request: Request):
         if app.state.watch_source == "command_line":
-            raise HTTPException(409, "The folder was chosen with --watch when FIT Studio started.")
+            raise HTTPException(409, "The folder was chosen with --watch when Sweatmark started.")
         body = await json_body(request)
         enabled = body.get("enabled", True)
         folder = body.get("folder")
@@ -307,7 +307,7 @@ def create_app(data_dir: Path | str | None = None, watch: Path | str | None = No
         """Open the system's folder dialog on this computer and return the chosen path (null if cancelled).
         Watching starts only when the page then saves it with PUT /api/watch."""
         if app.state.watch_source == "command_line":
-            raise HTTPException(409, "The folder was chosen with --watch when FIT Studio started.")
+            raise HTTPException(409, "The folder was chosen with --watch when Sweatmark started.")
         if not app.state.dialog_lock.acquire(blocking=False):
             raise HTTPException(409, "A folder dialog is already open.")
         try:
@@ -619,7 +619,7 @@ def create_app(data_dir: Path | str | None = None, watch: Path | str | None = No
         format = options.get("format", "json")
         profile = options.get("profile", "compact")
         return Response(content, media_type="application/x-ndjson" if format == "jsonl" else "application/json",
-                        headers={"Content-Disposition": f'attachment; filename="fit-studio-{profile}.{format}"'})
+                        headers={"Content-Disposition": f'attachment; filename="sweatmark-{profile}.{format}"'})
 
     # -- Goal, plan and assistant proposals ---------------------------------
 
@@ -704,7 +704,7 @@ def create_app(data_dir: Path | str | None = None, watch: Path | str | None = No
         names = {key: value.capitalize() for key, value in names.items()} or \
             {key: key.capitalize() for key in ["running", "cycling", "swimming", "walking", "hiking", "strength", "other"]}
         return Response(plan_calendar(plan, names), media_type="text/calendar; charset=utf-8",
-                        headers={"Content-Disposition": f'attachment; filename="fit-studio-plan-v{plan["version"]}.ics"'})
+                        headers={"Content-Disposition": f'attachment; filename="sweatmark-plan-v{plan["version"]}.ics"'})
 
     @app.get("/api/plan/workouts.zip")
     def plan_workouts(all: bool = False):
@@ -714,7 +714,7 @@ def create_app(data_dir: Path | str | None = None, watch: Path | str | None = No
         if not plan or not sessions:
             raise HTTPException(404, "There are no upcoming sessions in the plan.")
         return Response(workouts_zip(sessions), media_type="application/zip",
-                        headers={"Content-Disposition": f'attachment; filename="fit-studio-workouts-v{plan["version"]}.zip"'})
+                        headers={"Content-Disposition": f'attachment; filename="sweatmark-workouts-v{plan["version"]}.zip"'})
 
     @app.get("/api/summary/weekly")
     def weekly(weeks: int = 8):
@@ -765,7 +765,7 @@ def create_app(data_dir: Path | str | None = None, watch: Path | str | None = No
             Path(name).unlink(missing_ok=True)
             raise
         return FileResponse(name, media_type="application/vnd.sqlite3",
-                            filename=f"fit-studio-backup-{date.today().isoformat()}.sqlite3",
+                            filename=f"sweatmark-backup-{date.today().isoformat()}.sqlite3",
                             background=BackgroundTask(os.unlink, name))
 
     @app.post("/api/restore")
@@ -798,7 +798,7 @@ def create_app(data_dir: Path | str | None = None, watch: Path | str | None = No
             raise HTTPException(400, "Invalid export options.")
         pack = build_pack(store, context, training, diary, weeks)
         stamp = datetime.now().strftime("%Y-%m-%d")
-        headers = {"Content-Disposition": f'attachment; filename="fit-studio-context-{stamp}.{format}"'} if download else {}
+        headers = {"Content-Disposition": f'attachment; filename="sweatmark-context-{stamp}.{format}"'} if download else {}
         if format == "json":
             return JSONResponse(pack, headers=headers)
         return PlainTextResponse(to_markdown(pack, lang), media_type="text/markdown; charset=utf-8", headers=headers)

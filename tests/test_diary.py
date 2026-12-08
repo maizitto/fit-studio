@@ -6,11 +6,11 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from fastapi.testclient import TestClient
-from fit_studio.app import create_app
-from fit_studio.context import ContextError
-from fit_studio.demo import demo_workouts
-from fit_studio.diary import Diary
-from fit_studio.store import LibraryStore
+from sweatmark.app import create_app
+from sweatmark.context import ContextError
+from sweatmark.demo import demo_workouts
+from sweatmark.diary import Diary
+from sweatmark.store import LibraryStore
 
 
 class DiaryTests(unittest.TestCase):
@@ -65,7 +65,7 @@ class DiaryTests(unittest.TestCase):
         app = create_app(self.store.data_dir)
         self.addCleanup(app.state.store.close)
         client = TestClient(app, base_url="http://127.0.0.1")
-        headers = {"X-Fit-Studio": "1"}
+        headers = {"X-Sweatmark": "1"}
         created = client.post("/api/diary", json={"title": "Is my easy pace improving?"}, headers=headers).json()
         self.assertEqual(client.put(f"/api/diary/{created['id']}", json={"title": "X"}, headers=headers).status_code, 400)
         closed = client.put(f"/api/diary/{created['id']}", json={"expected_version": 1, "title": created["title"],
@@ -136,20 +136,20 @@ class DiaryAnswerTests(unittest.TestCase):
         self.assertEqual(closed.exception.code, "question_closed")
 
     def test_api_and_pack(self):
-        from fit_studio.context import TrainingContext
-        from fit_studio.pack import build_pack, to_markdown
-        from fit_studio.training import Training
+        from sweatmark.context import TrainingContext
+        from sweatmark.pack import build_pack, to_markdown
+        from sweatmark.training import Training
         kept, pending = self.propose(limits="Sleep is not recorded."), self.propose(answer="Still pending text")
         app = create_app(self.store.data_dir)
         self.addCleanup(app.state.store.close)
         client = TestClient(app, base_url="http://127.0.0.1")
         url = f"/api/diary/answers/{kept['id']}"
         self.assertEqual(client.post(url, json={"decision": "keep"}).status_code, 403)
-        self.assertEqual(client.post(url, json={"decision": "maybe"}, headers={"X-Fit-Studio": "1"}).status_code, 400)
+        self.assertEqual(client.post(url, json={"decision": "maybe"}, headers={"X-Sweatmark": "1"}).status_code, 400)
         self.assertEqual(client.get("/api/context").json()["pending_diary_answers"], 2)
-        self.assertEqual(client.post(url, json={"decision": "keep"}, headers={"X-Fit-Studio": "1"}).json()["status"], "kept")
+        self.assertEqual(client.post(url, json={"decision": "keep"}, headers={"X-Sweatmark": "1"}).json()["status"], "kept")
         self.assertEqual(client.post("/api/diary/answers/missing", json={"decision": "keep"},
-                                     headers={"X-Fit-Studio": "1"}).status_code, 404)
+                                     headers={"X-Sweatmark": "1"}).status_code, 404)
         answers = client.get("/api/diary").json()["questions"][0]["answers"]
         self.assertEqual([a["status"] for a in answers], ["kept", "pending"])
         context = TrainingContext(self.store)
@@ -161,7 +161,7 @@ class DiaryAnswerTests(unittest.TestCase):
     def test_assistant_answers_over_mcp(self):
         import asyncio
         import json
-        from fit_studio.mcp_server import build_server
+        from sweatmark.mcp_server import build_server
         server = build_server(self.folder)
         self.addCleanup(server._fit_store.close)
 

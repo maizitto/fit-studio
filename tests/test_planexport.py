@@ -13,8 +13,8 @@ sys.path.insert(0, str(ROOT))
 import fitparse  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from fit_studio.app import create_app  # noqa: E402
-from fit_studio.planexport import fit_crc, plan_calendar, workout_fit, workouts_zip  # noqa: E402
+from sweatmark.app import create_app  # noqa: E402
+from sweatmark.planexport import fit_crc, plan_calendar, workout_fit, workouts_zip  # noqa: E402
 
 CREATED = datetime(2026, 12, 7, 9, 0, tzinfo=timezone.utc)
 
@@ -82,7 +82,7 @@ class ApiTests(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         client = TestClient(create_app(folder.name), base_url="http://127.0.0.1")
         self.assertEqual(client.get("/api/plan/calendar.ics").status_code, 404)
-        client.post("/api/demo", headers={"X-Fit-Studio": "1"})
+        client.post("/api/demo", headers={"X-Sweatmark": "1"})
         ics = client.get("/api/plan/calendar.ics?lang=it")
         self.assertEqual(ics.status_code, 200)
         self.assertIn("text/calendar", ics.headers["content-type"])

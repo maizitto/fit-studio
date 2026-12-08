@@ -1,6 +1,6 @@
 {
-  "name": "FIT Studio",
-  "short_name": "FIT Studio",
+  "name": "Sweatmark",
+  "short_name": "Sweatmark",
   "description": "Your training history on your own computer, with plan changes you approve.",
   "start_url": "/",
   "scope": "/",

@@ -1,4 +1,4 @@
-"""How FIT Studio behaves with a large library.
+"""How Sweatmark behaves with a large library.
 
 Builds a library of synthetic runs and rides in a temporary folder (nothing personal), then
 times the import and the main reads. Example:
@@ -22,13 +22,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from fit_studio.context import TrainingContext  # noqa: E402
-from fit_studio.diary import Diary  # noqa: E402
-from fit_studio.importers import SAMPLE_FIELDS, parse_upload  # noqa: E402
-from fit_studio.pack import build_pack, to_markdown  # noqa: E402
-from fit_studio.records import efficiency, records  # noqa: E402
-from fit_studio.store import LibraryStore  # noqa: E402
-from fit_studio.training import Training  # noqa: E402
+from sweatmark.context import TrainingContext  # noqa: E402
+from sweatmark.diary import Diary  # noqa: E402
+from sweatmark.importers import SAMPLE_FIELDS, parse_upload  # noqa: E402
+from sweatmark.pack import build_pack, to_markdown  # noqa: E402
+from sweatmark.records import efficiency, records  # noqa: E402
+from sweatmark.store import LibraryStore  # noqa: E402
+from sweatmark.training import Training  # noqa: E402
 
 
 def synthetic(index: int, samples: int, rng: random.Random) -> bytes:

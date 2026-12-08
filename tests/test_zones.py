@@ -8,9 +8,9 @@ sys.path.insert(0, str(ROOT))
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from fit_studio.app import create_app  # noqa: E402
-from fit_studio.demo import demo_workouts  # noqa: E402
-from fit_studio.zones import check_max_hr, highest_recorded, time_in_zones, zone_table  # noqa: E402
+from sweatmark.app import create_app  # noqa: E402
+from sweatmark.demo import demo_workouts  # noqa: E402
+from sweatmark.zones import check_max_hr, highest_recorded, time_in_zones, zone_table  # noqa: E402
 
 FIELDS = ["t_s", "fc"]
 
@@ -60,7 +60,7 @@ class ZoneTests(unittest.TestCase):
         folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
         with TestClient(create_app(folder.name), base_url="http://127.0.0.1") as client:
-            headers = {"X-Fit-Studio": "1"}
+            headers = {"X-Sweatmark": "1"}
             client.post("/api/demo", headers=headers)
             run = next(w for w in client.get("/api/workouts").json()["workouts"] if w["sport"] == "running")
             self.assertEqual(client.get(f"/api/workouts/{run['id']}/zones").json()["reason"], "no_max_hr")
@@ -83,8 +83,8 @@ if __name__ == "__main__":
 class McpZoneTests(unittest.IsolatedAsyncioTestCase):
     async def test_get_workout_includes_zones_once_max_hr_is_set(self):
         import json
-        from fit_studio.mcp_server import build_server
-        from fit_studio.store import LibraryStore
+        from sweatmark.mcp_server import build_server
+        from sweatmark.store import LibraryStore
 
         folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)

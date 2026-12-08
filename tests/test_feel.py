@@ -13,16 +13,16 @@ sys.path.insert(0, str(ROOT))
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from fit_studio.app import create_app  # noqa: E402
-from fit_studio.context import TrainingContext  # noqa: E402
-from fit_studio.demo import demo_workouts  # noqa: E402
-from fit_studio.pack import build_pack, to_markdown  # noqa: E402
-from fit_studio.diary import Diary  # noqa: E402
-from fit_studio.store import FeelProblem, LibraryStore  # noqa: E402
-from fit_studio.training import Training  # noqa: E402
+from sweatmark.app import create_app  # noqa: E402
+from sweatmark.context import TrainingContext  # noqa: E402
+from sweatmark.demo import demo_workouts  # noqa: E402
+from sweatmark.pack import build_pack, to_markdown  # noqa: E402
+from sweatmark.diary import Diary  # noqa: E402
+from sweatmark.store import FeelProblem, LibraryStore  # noqa: E402
+from sweatmark.training import Training  # noqa: E402
 
 TODAY = date(2026, 12, 7)
-HEADERS = {"X-Fit-Studio": "1"}
+HEADERS = {"X-Sweatmark": "1"}
 
 
 class StoreFeelTests(unittest.TestCase):
@@ -127,7 +127,7 @@ class ApiFeelTests(unittest.TestCase):
 
 class McpFeelTests(unittest.TestCase):
     def test_assistant_reads_feel(self):
-        from fit_studio.mcp_server import build_server
+        from sweatmark.mcp_server import build_server
         folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         store = LibraryStore(folder.name)
         workouts = demo_workouts(today=TODAY)

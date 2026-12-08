@@ -17,8 +17,8 @@ MAX_WEEKS = 26
 MAX_RECENT = 60
 
 HEADINGS: dict[str, dict[str, Any]] = {
-    "en": {"title": "My training context (FIT Studio)", "generated": "Generated", "intro":
-           "Training data exported from FIT Studio for you to read. Missing values are unknown, not zero. "
+    "en": {"title": "My training context (Sweatmark)", "generated": "Generated", "intro":
+           "Training data exported from Sweatmark for you to read. Missing values are unknown, not zero. "
            "If you suggest changes to the plan, list them per date so I can apply them myself.",
            "goal": "Goal", "no_goal": "No goal set.", "target_date": "Target date", "hours": "Hours per week",
            "plan": "Plan (version {v})", "no_plan": "No plan.", "adherence": "Plan versus actual",
@@ -41,8 +41,8 @@ HEADINGS: dict[str, dict[str, Any]] = {
            "cols_recovery": ["Week from", "Days with data", "Sleep h", "Resting HR", "HRV SDNN ms"],
            "gear": "Gear", "cols_gear": ["Name", "Kind", "km", "Limit km", "Used %", "Last used"],
            "note": "Summaries only: no samples, GPS or device identifiers."},
-    "it": {"title": "Il mio contesto di allenamento (FIT Studio)", "generated": "Generato", "intro":
-           "Dati di allenamento esportati da FIT Studio perché tu li legga. I valori mancanti sono sconosciuti, non zero. "
+    "it": {"title": "Il mio contesto di allenamento (Sweatmark)", "generated": "Generato", "intro":
+           "Dati di allenamento esportati da Sweatmark perché tu li legga. I valori mancanti sono sconosciuti, non zero. "
            "Se suggerisci modifiche al piano, elencale per data così posso applicarle io.",
            "goal": "Obiettivo", "no_goal": "Nessun obiettivo.", "target_date": "Data obiettivo", "hours": "Ore a settimana",
            "plan": "Piano (versione {v})", "no_plan": "Nessun piano.", "adherence": "Piano e realtà",

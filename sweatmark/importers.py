@@ -1,4 +1,4 @@
-"""Normalize FIT, HealthKitExporter and FIT Studio JSON without guessed thresholds.
+"""Normalize FIT, HealthKitExporter and Sweatmark JSON without guessed thresholds.
 
 Source measurements remain nullable. No readiness, TRIMP, HR-zone or physiological
 drift calculation is performed here. Detailed exports retain decoded source data;
@@ -188,7 +188,7 @@ def finish(workout, filename, digest, source_format):
     if not isinstance(provenance, dict):
         provenance = {"source_provenance": provenance}
     provenance.update({"import_format": source_format, "file": PurePosixPath(filename.replace('\\', '/')).name,
-                       "source_sha256": digest, "extractor_version": "fit-studio/0.1.0"})
+                       "source_sha256": digest, "extractor_version": "sweatmark/0.1.0"})
     workout["provenance"] = provenance
     # Exact identity only: similar activities are not silently merged.
     uuid = session.get("hk_uuid")

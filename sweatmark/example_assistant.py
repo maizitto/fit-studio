@@ -1,6 +1,6 @@
 """A scripted assistant for the sandbox: a real MCP client, with fixed rules instead of a language model.
 
-It starts FIT Studio's MCP server over stdio, exactly as Claude Desktop or OpenCode would, reads
+It starts Sweatmark's MCP server over stdio, exactly as Claude Desktop or OpenCode would, reads
 the goal, the plan, plan versus actual, the training load and the personal bests, and proposes a
 change. Every step is returned as a transcript, so the tour can show what an assistant reads and
 why it suggests what it does. The rules are deliberately simple and transparent:
@@ -97,8 +97,8 @@ async def _run(data_dir: Path) -> dict[str, Any]:
 
     root = Path(__file__).resolve().parent.parent
     env = {**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, [str(root), os.environ.get("PYTHONPATH")]))}
-    env.pop("FIT_STUDIO_MCP_READ_ONLY", None)
-    params = StdioServerParameters(command=sys.executable, args=["-m", "fit_studio", "--mcp", "--data-dir", str(data_dir)],
+    env.pop("SWEATMARK_MCP_READ_ONLY", None)
+    params = StdioServerParameters(command=sys.executable, args=["-m", "sweatmark", "--mcp", "--data-dir", str(data_dir)],
                                    env=env, cwd=str(root))
     transcript: list[dict[str, Any]] = []
 

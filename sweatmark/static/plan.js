@@ -430,7 +430,7 @@ async function loadActivity() {
     target.innerHTML = `<h3 class="detail-section-title">${escape(t("Assistant activity"))}</h3>
       <p class="activity-seen">${escape(t("Last call {when} from {client}", { when: when(activity.last_seen), client: activity.items[0].client }))}</p>
       <ol class="activity-list">${activity.items.map(line).join("")}</ol>
-      <p class="option-note">${escape(t("FIT Studio records which tools were called and with which arguments, not what the assistant received. The last {n} calls are kept.", { n: integer.format(activity.kept) }))}</p>`;
+      <p class="option-note">${escape(t("Sweatmark records which tools were called and with which arguments, not what the assistant received. The last {n} calls are kept.", { n: integer.format(activity.kept) }))}</p>`;
   } catch (_) { target.innerHTML = ""; }
 }
 

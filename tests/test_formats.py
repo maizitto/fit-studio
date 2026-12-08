@@ -12,11 +12,11 @@ sys.path.insert(0, str(ROOT))
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from fit_studio.app import create_app  # noqa: E402
-from fit_studio.importers import ImportProblem, parse_upload  # noqa: E402
-from fit_studio.planexport import workout_fit  # noqa: E402
+from sweatmark.app import create_app  # noqa: E402
+from sweatmark.importers import ImportProblem, parse_upload  # noqa: E402
+from sweatmark.planexport import workout_fit  # noqa: E402
 
-HEADERS = {"X-Fit-Studio": "1"}
+HEADERS = {"X-Sweatmark": "1"}
 
 
 def gpx(points=60, kind="running", hr=True):

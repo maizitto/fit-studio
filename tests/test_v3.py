@@ -14,19 +14,20 @@ sys.path.insert(0, str(ROOT))
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from fit_studio.app import create_app  # noqa: E402
-from fit_studio.context import ContextError, TrainingContext, apply_selected  # noqa: E402
-from fit_studio.demo import demo_workouts, seed_demo_context  # noqa: E402
-from fit_studio.store import BackupProblem, LibraryStore  # noqa: E402
-from fit_studio.training import Training  # noqa: E402
-from fit_studio.watcher import FolderWatcher  # noqa: E402
+from sweatmark import __version__  # noqa: E402
+from sweatmark.app import create_app  # noqa: E402
+from sweatmark.context import ContextError, TrainingContext, apply_selected  # noqa: E402
+from sweatmark.demo import demo_workouts, seed_demo_context  # noqa: E402
+from sweatmark.store import BackupProblem, LibraryStore  # noqa: E402
+from sweatmark.training import Training  # noqa: E402
+from sweatmark.watcher import FolderWatcher  # noqa: E402
 
 TODAY = date(2026, 12, 7)
 
 
 def D(day):
     """A date of the example data, as it is placed when the example is loaded on TODAY."""
-    from fit_studio.demo import _shift
+    from sweatmark.demo import _shift
     return _shift(day, 28)
 
 
@@ -71,7 +72,7 @@ class AdherenceTests(DemoCase):
         self.assertEqual(next(s for s in nov2 if s["status"] == "done")["planned"]["minutes"], 80)
 
     def test_other_sport_matches_unknown(self):
-        from fit_studio.training import sport_matches
+        from sweatmark.training import sport_matches
         self.assertTrue(sport_matches("other", "unknown"))
         self.assertFalse(sport_matches("running", "cycling"))
 
@@ -147,7 +148,7 @@ class PartialApprovalTests(DemoCase):
     def test_rejection_note_over_api(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             client = TestClient(create_app(folder), base_url="http://127.0.0.1")
-            headers = {"X-Fit-Studio": "1"}
+            headers = {"X-Sweatmark": "1"}
             client.post("/api/demo", headers=headers)
             proposal = client.get("/api/proposals?status=pending").json()["proposals"][0]
             response = client.post(f"/api/proposals/{proposal['id']}/decision", headers=headers,
@@ -162,7 +163,7 @@ class BackupTests(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.client = TestClient(create_app(self.folder.name), base_url="http://127.0.0.1")
-        self.headers = {"X-Fit-Studio": "1"}
+        self.headers = {"X-Sweatmark": "1"}
         self.client.post("/api/demo", headers=self.headers)
 
     def tearDown(self):
@@ -172,7 +173,7 @@ class BackupTests(unittest.TestCase):
     def test_round_trip(self):
         backup = self.client.get("/api/backup")
         self.assertEqual(backup.status_code, 200)
-        self.assertIn("fit-studio-backup-", backup.headers["content-disposition"])
+        self.assertIn("sweatmark-backup-", backup.headers["content-disposition"])
         workout = self.client.get("/api/workouts").json()["workouts"][0]["id"]
         self.client.delete(f"/api/workouts/{workout}", headers=self.headers)
         self.assertEqual(len(self.client.get("/api/workouts").json()["workouts"]), 6)
@@ -216,8 +217,8 @@ class BackupTests(unittest.TestCase):
         return path
 
     def test_older_backup_is_upgraded(self):
-        """A backup made by FIT Studio 3.0 (schema 3) restores and gains the new tables."""
-        from fit_studio.store import SCHEMA_VERSION
+        """A backup made by Sweatmark 3.0 (schema 3) restores and gains the new tables."""
+        from sweatmark.store import SCHEMA_VERSION
         path = self.backup_file()
         old = sqlite3.connect(path)
         for table in ["workout_gear", "gear", "watched_files"]:
@@ -302,12 +303,12 @@ class WatcherTests(unittest.TestCase):
 
 class PackagingTests(unittest.TestCase):
     def test_cli_version_and_module(self):
-        out = subprocess.run([sys.executable, "-m", "fit_studio", "--version"], cwd=ROOT,
+        out = subprocess.run([sys.executable, "-m", "sweatmark", "--version"], cwd=ROOT,
                              capture_output=True, text=True, check=True).stdout
-        self.assertTrue(out.startswith("FIT Studio 3."))
+        self.assertEqual(out.strip(), f"Sweatmark {__version__}")
         out = subprocess.run([sys.executable, str(ROOT / "run.py"), "--version"], cwd="/",
                              capture_output=True, text=True, check=True).stdout
-        self.assertTrue(out.startswith("FIT Studio 3."))
+        self.assertEqual(out.strip(), f"Sweatmark {__version__}")
 
     def test_status_shows_mcp_command(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
@@ -360,7 +361,7 @@ class RestoreTests(DemoCase):
         folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
         with TestClient(create_app(folder.name), base_url="http://127.0.0.1") as client:
-            headers = {"X-Fit-Studio": "1"}
+            headers = {"X-Sweatmark": "1"}
             client.post("/api/demo", headers=headers)
             plan = client.get("/api/context").json()["plan"]
             client.put("/api/context/plan", headers=headers, json={"base_version": plan["version"], "content": {"sessions": []}, "reason": "x"})

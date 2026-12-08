@@ -12,11 +12,11 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from fit_studio.app import create_app  # noqa: E402
-from fit_studio.example_assistant import plan_change  # noqa: E402
-from fit_studio.sandbox import SAMPLE_FILES, SandboxProblem, prepare  # noqa: E402
+from sweatmark.app import create_app  # noqa: E402
+from sweatmark.example_assistant import plan_change  # noqa: E402
+from sweatmark.sandbox import SAMPLE_FILES, SandboxProblem, prepare  # noqa: E402
 
-HEADERS = {"X-Fit-Studio": "1"}
+HEADERS = {"X-Sweatmark": "1"}
 
 
 def free_port() -> int:
@@ -41,7 +41,7 @@ class SandboxTests(unittest.TestCase):
         self.folder.cleanup()
 
     def test_folders_example_data_and_samples(self):
-        self.assertTrue((self.root / ".fit-studio-sandbox").exists())
+        self.assertTrue((self.root / ".sweatmark-sandbox").exists())
         self.assertEqual(sorted(p.name for p in self.where["samples"].iterdir()), sorted(SAMPLE_FILES))
         status = self.client.get("/api/status").json()
         self.assertTrue(status["sandbox"])
@@ -77,16 +77,16 @@ class SandboxTests(unittest.TestCase):
         [answer] = question["answers"]
         self.assertEqual((answer["id"], answer["status"]), (result["diary_answer"]["id"], "pending"))
         self.assertIn("no AI", answer["limits"])
-        self.assertIn("FIT Studio example assistant", answer["author"])
+        self.assertIn("Sweatmark example assistant", answer["author"])
         pending = self.client.get("/api/proposals?status=pending").json()["proposals"]
         mine = next(p for p in pending if p["id"] == result["proposal"]["id"])
-        self.assertIn("FIT Studio example assistant", mine["author"])
+        self.assertIn("Sweatmark example assistant", mine["author"])
         session = next(s for s in mine["content"]["sessions"] if s.get("steps"))
         self.assertEqual(session["steps"][1]["repeat"], 4)
         self.assertTrue(self.client.get("/api/sandbox").json()["done"]["assistant"])
 
     def test_diary_answer_rule(self):
-        from fit_studio.example_assistant import diary_answer
+        from sweatmark.example_assistant import diary_answer
         few = {"since": "2026-09-01", "points": [{"workout_id": "a"}, {"workout_id": "b"}], "change": None}
         self.assertEqual(diary_answer(few), ("Not enough easy runs to compare yet: 2 found since 2026-09-01, 6 needed "
                                               "(the last 5 against the 5 before).", ["a", "b"]))

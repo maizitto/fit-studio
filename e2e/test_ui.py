@@ -2,7 +2,7 @@
 
 Run: python -m pip install playwright && python -m playwright install chromium
      python -m unittest discover -s e2e -v
-Set FIT_STUDIO_E2E_CHANNEL=chrome to use an installed Chrome instead of Playwright's Chromium.
+Set SWEATMARK_E2E_CHANNEL=chrome to use an installed Chrome instead of Playwright's Chromium.
 Skipped when Playwright is not installed.
 """
 import os
@@ -25,8 +25,8 @@ except ImportError:  # pragma: no cover
 
 import uvicorn  # noqa: E402
 
-from fit_studio.app import create_app  # noqa: E402
-from fit_studio.sandbox import prepare  # noqa: E402
+from sweatmark.app import create_app  # noqa: E402
+from sweatmark.sandbox import prepare  # noqa: E402
 
 
 def free_port() -> int:
@@ -50,7 +50,7 @@ class BrowserTests(unittest.TestCase):
             time.sleep(0.05)
         cls.url = f"http://127.0.0.1:{cls.port}/"
         cls.playwright = sync_playwright().start()
-        channel = os.environ.get("FIT_STUDIO_E2E_CHANNEL") or None
+        channel = os.environ.get("SWEATMARK_E2E_CHANNEL") or None
         cls.browser = cls.playwright.chromium.launch(channel=channel)
 
     @classmethod
@@ -162,9 +162,9 @@ class BrowserTests(unittest.TestCase):
         # The routes map draws on its own; the base map is off, so nothing is requested from outside.
         points = "".join(f'<trkpt lat="{45 + i * 0.0027:.5f}" lon="9"><time>2026-11-01T07:{i:02d}:00Z</time></trkpt>' for i in range(60))
         gpx = f"<gpx><trk><type>running</type><trkseg>{points}</trkseg></trk></gpx>"
-        added = page.request.post(f"{self.url}api/import?filename=e2e-route.gpx", data=gpx, headers={"X-Fit-Studio": "1"}).json()["added"]
+        added = page.request.post(f"{self.url}api/import?filename=e2e-route.gpx", data=gpx, headers={"X-Sweatmark": "1"}).json()["added"]
         for workout_id in added:  # other tests expect the seven example workouts
-            remove = urllib.request.Request(f"{self.url}api/workouts/{workout_id}", method="DELETE", headers={"X-Fit-Studio": "1"})
+            remove = urllib.request.Request(f"{self.url}api/workouts/{workout_id}", method="DELETE", headers={"X-Sweatmark": "1"})
             self.addCleanup(urllib.request.urlopen, remove)
         page.click("#nav-library")
         page.click("#nav-progress")
@@ -221,7 +221,7 @@ class BrowserTests(unittest.TestCase):
         page.click("#nav-plan")
         expect(page.locator("#connect-client option")).to_have_count(11)
         page.select_option("#connect-client", "codex")
-        expect(page.locator("#connect-body pre")).to_contain_text("[mcp_servers.fit-studio]")
+        expect(page.locator("#connect-body pre")).to_contain_text("[mcp_servers.sweatmark]")
         page.select_option("#connect-client", "chatgpt")
         expect(page.locator("#connect-body")).to_contain_text("context pack")
         page.select_option("#connect-client", "claude-desktop")
@@ -270,7 +270,7 @@ class SandboxTourTests(unittest.TestCase):
         while not self.server.started and time.time() < deadline:
             time.sleep(0.05)
         self.playwright = sync_playwright().start()
-        self.browser = self.playwright.chromium.launch(channel=os.environ.get("FIT_STUDIO_E2E_CHANNEL") or None)
+        self.browser = self.playwright.chromium.launch(channel=os.environ.get("SWEATMARK_E2E_CHANNEL") or None)
         self.page = self.browser.new_page(viewport={"width": 1280, "height": 900}, locale="en-GB")
         self.problems = []
         self.page.on("pageerror", lambda error: self.problems.append(f"page error: {error}"))

@@ -5,10 +5,10 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from fit_studio.demo import demo_workouts
-from fit_studio.exports import build_export
-from fit_studio.importers import parse_upload
-from fit_studio.splits import boundaries
+from sweatmark.demo import demo_workouts
+from sweatmark.exports import build_export
+from sweatmark.importers import parse_upload
+from sweatmark.splits import boundaries
 
 
 def activity(distance=6400, duration=1920, laps=None, samples=None, elapsed=None):

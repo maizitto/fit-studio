@@ -185,8 +185,8 @@ class BackupProblem(ValueError):
 
 
 def default_data_dir() -> Path:
-    configured = os.environ.get("FIT_STUDIO_DATA")
-    return Path(configured).expanduser() if configured else Path.home() / ".fit-studio"
+    configured = os.environ.get("SWEATMARK_DATA")
+    return Path(configured).expanduser() if configured else Path.home() / ".sweatmark"
 
 
 def now() -> str:
@@ -223,7 +223,7 @@ class LibraryStore:
             version = self.db.execute("PRAGMA user_version").fetchone()[0]
             if version > SCHEMA_VERSION:
                 raise RuntimeError(
-                    f"This library was created by a newer FIT Studio (schema {version}). Update the app.")
+                    f"This library was created by a newer Sweatmark (schema {version}). Update the app.")
             # executescript() would commit implicitly; run statements one by one instead.
             for step in MIGRATIONS[version:]:
                 for statement in step:
@@ -629,7 +629,7 @@ class LibraryStore:
     def restore(self, path: Path | str) -> dict:
         """Replace the library with a backup file written by backup_to().
 
-        Nothing is replaced unless the file is a FIT Studio library: its schema must match
+        Nothing is replaced unless the file is a Sweatmark library: its schema must match
         this app's migrations exactly (no extra tables, triggers or views), it must pass
         SQLite's integrity check, every stored JSON value must parse, and it must respect
         the limits. The current library is saved first to backups/ in the data folder.
@@ -639,18 +639,18 @@ class LibraryStore:
         try:
             candidate = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro&immutable=1", uri=True)
         except sqlite3.Error:
-            raise BackupProblem("This is not a FIT Studio backup.") from None
+            raise BackupProblem("This is not a Sweatmark backup.") from None
         try:
             try:
                 candidate.execute("PRAGMA trusted_schema=OFF")
                 version = candidate.execute("PRAGMA user_version").fetchone()[0]
                 schema = set(candidate.execute("SELECT type, name, tbl_name, sql FROM sqlite_master").fetchall())
             except sqlite3.DatabaseError:
-                raise BackupProblem("This is not a FIT Studio backup.") from None
+                raise BackupProblem("This is not a Sweatmark backup.") from None
             if version > SCHEMA_VERSION:
-                raise BackupProblem("This backup comes from a newer FIT Studio. Update the app first.")
+                raise BackupProblem("This backup comes from a newer Sweatmark. Update the app first.")
             if version < 1 or schema != _reference_schema(version):
-                raise BackupProblem("This is not a FIT Studio backup.")
+                raise BackupProblem("This is not a Sweatmark backup.")
             try:
                 if candidate.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
                     raise BackupProblem("The backup file is damaged.")

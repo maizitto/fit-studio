@@ -70,7 +70,7 @@ class TokenGate:
         if not allowed:
             await send({"type": "http.response.start", "status": 401,
                         "headers": [(b"content-type", b"application/json"), (b"www-authenticate", b"Bearer")]})
-            await send({"type": "http.response.body", "body": b'{"error":"FIT Studio: missing or wrong access token."}'})
+            await send({"type": "http.response.body", "body": b'{"error":"Sweatmark: missing or wrong access token."}'})
             return
         return await self.app(scope, receive, send)
 
@@ -120,7 +120,7 @@ class HttpMcp:
         config = uvicorn.Config(app, host=self.host, port=port, log_level="warning", proxy_headers=False, lifespan="on")
         server = self.server = uvicorn.Server(config)
         self.port, self.read_only = port, read_only
-        self.thread = threading.Thread(target=server.run, name="fit-studio-mcp-http", daemon=True)
+        self.thread = threading.Thread(target=server.run, name="sweatmark-mcp-http", daemon=True)
         self.thread.start()
 
     def stop(self) -> None:
@@ -138,7 +138,7 @@ def main(data_dir: Path | str | None, port: int = DEFAULT_PORT, read_only: bool 
 
     app, store = build_http_app(data_dir, read_only=read_only)
     token = ensure_token(store)
-    print(f"\n  FIT Studio MCP over HTTP → http://127.0.0.1:{port}/mcp\n"
+    print(f"\n  Sweatmark MCP over HTTP → http://127.0.0.1:{port}/mcp\n"
           f"  Header: Authorization: Bearer {token}\n"
           f"  Or a URL with the token inside: http://127.0.0.1:{port}/{token}/mcp\n"
           "  Keep the token private: it gives read access to your training data. Ctrl+C to stop.\n",
