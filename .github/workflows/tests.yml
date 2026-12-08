@@ -51,6 +51,17 @@ jobs:
       - run: python -m playwright install --with-deps chromium
       - run: python -m unittest discover -s e2e -v
 
+  docker:
+    # The image builds and answers on its loopback-published port; nothing is pushed.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: docker build -t fit-studio .
+      - run: |
+          docker run -d --name fit-studio -p 127.0.0.1:8765:8765 fit-studio
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8765/api/status && exit 0; sleep 1; done
+          docker logs fit-studio; exit 1
+
   launchers:
     # The double-click launchers set up a fresh copy and start; --version exits right away.
     runs-on: ${{ matrix.os }}

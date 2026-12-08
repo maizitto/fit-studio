@@ -5,8 +5,8 @@ Rules (shown to the athlete and to assistants, nothing hidden):
 * Running best efforts: the fastest stretch of a run covering 1 km, 1 mile, 5 km, 10 km,
   half marathon and marathon, found anywhere in the run from its distance samples. Time is
   elapsed time, as in a race: a pause inside the stretch counts. The start of the stretch is
-  interpolated between samples. Results faster than the world record are discarded as
-  measurement errors (GPS jumps).
+  interpolated between samples. A stretch never crosses a distance jump (cleaning.py), and
+  results faster than the world record are discarded as measurement errors.
 * Cycling power bests: the highest average power over 5 s, 1, 5, 20 and 60 minutes, from
   the power samples. Each sample holds until the next one; gaps over 30 s count as zero.
   Windows shorter than twice the recording interval are skipped.
@@ -15,7 +15,8 @@ Rules (shown to the athlete and to assistants, nothing hidden):
   (average under 80% of it) count, so sessions of similar intensity are compared.
   Heat, hills, fatigue and the watch's heart-rate quality all move it: it is a trend, not a test.
 
-Best efforts are computed once per workout and cached in the library (workout_bests).
+Best efforts are computed once per workout and cached in the library (workout_bests), together
+with the heart-rate histogram, aerobic decoupling and route outline from analysis.py.
 """
 from __future__ import annotations
 
@@ -23,9 +24,11 @@ import statistics
 from datetime import date, datetime, timedelta
 from typing import Any
 
+from .analysis import _rows, clean_heart_rate, decoupling, hr_histogram, route_outline
+from .cleaning import distance_segments
 from .training import SPORT_ALIASES, local_day
 
-METHOD = 1  # bump when the rules above change: cached results are recomputed
+METHOD = 2  # bump when the rules above or in analysis.py change: cached results are recomputed
 RUN_DISTANCES = [(1000, "1 km"), (1609.344, "1 mile"), (5000, "5 km"), (10000, "10 km"),
                  (21097.5, "Half marathon"), (42195, "Marathon")]
 # Men's outdoor world records in seconds, rounded down: anything faster is a measurement error.
@@ -62,7 +65,7 @@ def _median_interval(points) -> float | None:
     return statistics.median(gaps) if gaps else None
 
 
-def best_distances(workout: dict) -> dict:
+def best_distances(workout: dict, jumps: list[int] | None = None) -> dict:
     """Fastest elapsed seconds for each running distance, keyed by metres as text."""
     raw = _series(workout, "distance_m")
     points: list[tuple[float, float]] = []
@@ -71,9 +74,19 @@ def best_distances(workout: dict) -> dict:
         if d >= top and (not points or t > points[-1][0]):
             points.append((t, d))
             top = d
+    segments, found = distance_segments(points, workout.get("sport"))
+    if jumps is not None:
+        jumps.append(found)
     result: dict[str, float] = {}
-    if len(points) < 2:
-        return result
+    for segment in segments:
+        for key, seconds in _segment_bests(segment).items():
+            if key not in result or seconds < result[key]:
+                result[key] = seconds
+    return result
+
+
+def _segment_bests(points: list[tuple[float, float]]) -> dict[str, float]:
+    result: dict[str, float] = {}
     for meters, _ in RUN_DISTANCES:
         if points[-1][1] - points[0][1] < meters:
             continue
@@ -140,12 +153,27 @@ def best_powers(workout: dict) -> dict:
 
 
 def workout_bests(workout: dict) -> dict:
+    """Everything cached for one workout: best efforts, heart-rate histogram, decoupling,
+    data-cleaning counts and route outline."""
     sport = workout.get("sport")
-    bests = {}
+    bests: dict[str, Any] = {}
+    fields, rows = _rows(workout)
+    heart, spikes = clean_heart_rate(fields, rows)
+    jumps: list[int] = []
     if sport in RUNNING:
-        bests["run"] = best_distances(workout)
+        bests["run"] = best_distances(workout, jumps)
     if sport in CYCLING:
         bests["power"] = best_powers(workout)
+    histogram = hr_histogram(workout, fields, rows, heart)
+    if histogram:
+        bests["hr"] = histogram
+    drift = decoupling(workout, fields, rows, heart)
+    if drift:
+        bests["drift"] = drift
+    bests["clean"] = {"hr_spikes": spikes, "distance_jumps": sum(jumps)}
+    track = route_outline(workout, fields, rows)
+    if track:
+        bests["track"] = track
     return bests
 
 
@@ -156,7 +184,7 @@ def fill_cache(store) -> int:
 
 
 def _refresh_cache(store) -> int:
-    missing = store.workouts_without_bests(METHOD, sorted(RUNNING | CYCLING))
+    missing = store.workouts_without_bests(METHOD)
     for start in range(0, len(missing), 100):
         chunk = missing[start:start + 100]
         bodies = [store.get(workout_id) for workout_id in chunk]
@@ -165,21 +193,88 @@ def _refresh_cache(store) -> int:
 
 
 def _clean(bests) -> dict:
-    """Cached values come from the library file (maybe a restored backup): keep well-formed numbers only."""
+    """Cached values come from the library file (maybe a restored backup): keep well-formed values only."""
     if not isinstance(bests, dict):
         return {}
-    return {kind: {key: value for key, value in table.items() if isinstance(key, str) and _number(value) and value > 0}
-            for kind, table in bests.items() if kind in {"run", "power"} and isinstance(table, dict)}
+    result: dict[str, Any] = {kind: {key: value for key, value in table.items() if isinstance(key, str) and _number(value) and value > 0}
+                              for kind, table in bests.items() if kind in {"run", "power", "hr"} and isinstance(table, dict)}
+    drift = bests.get("drift")
+    if isinstance(drift, dict) and _number(drift.get("pct")) and drift.get("basis") in {"speed", "power"}:
+        result["drift"] = drift
+    clean = bests.get("clean")
+    if isinstance(clean, dict):
+        result["clean"] = {key: value for key, value in clean.items() if key in {"hr_spikes", "distance_jumps"}
+                           and isinstance(value, int) and not isinstance(value, bool) and value >= 0}
+    track = bests.get("track")
+    if isinstance(track, list):
+        result["track"] = [point for point in track if isinstance(point, list) and len(point) == 2
+                           and all(_number(v) for v in point) and -90 <= point[0] <= 90 and -180 <= point[1] <= 180]
+    return result
+
+
+def cached(store, ids: list[str] | None = None) -> list[dict]:
+    """Cached analysis rows ({id, ts, sport, bests}), computing what is missing first."""
+    _refresh_cache(store)
+    return [row | {"bests": _clean(row["bests"])} for row in store.cached_bests(METHOD, ids)]
+
+
+def _efforts(bests: dict) -> list[tuple[str, str, float, bool]]:
+    """(kind, key, value, lower_is_better) for every best effort of one workout."""
+    result = [("run", key, value, True) for key, value in (bests.get("run") or {}).items()]
+    return result + [("power", key, value, False) for key, value in (bests.get("power") or {}).items()]
+
+
+def _label(kind: str, key: str) -> str:
+    table = RUN_DISTANCES if kind == "run" else POWER_WINDOWS
+    return next((label for value, label in table if str(value) == key), key)
+
+
+def workout_records(store, workout_id: str) -> list[dict]:
+    """This workout's best efforts with their all-time rank and whether each was a personal best
+    on the day (better than every earlier workout)."""
+    rows = cached(store)
+    mine = next((row for row in rows if row["id"] == workout_id), None)
+    if mine is None:
+        return []
+    result = []
+    for kind, key, value, lower in _efforts(mine["bests"]):
+        others = [row for row in rows if row["id"] != workout_id and key in (row["bests"].get(kind) or {})]
+        better = [row for row in others if (row["bests"][kind][key] < value if lower else row["bests"][kind][key] > value)]
+        earlier_better = [row for row in better if row["ts"] < mine["ts"]]
+        earlier = [row for row in others if row["ts"] < mine["ts"]]
+        result.append({"kind": kind, "key": key, "label": _label(kind, key), "value": value,
+                       "unit": "s" if kind == "run" else "W", "rank": len(better) + 1, "of": len(others) + 1,
+                       "personal_best_when_set": not earlier_better and bool(earlier),
+                       "first_of_its_kind": not earlier})
+    order = {str(v): i for i, v in enumerate([meters for meters, _ in RUN_DISTANCES] + [seconds for seconds, _ in POWER_WINDOWS])}
+    return sorted(result, key=lambda item: (item["kind"] != "run", order.get(item["key"], 99)))
+
+
+def new_records(store, workout_ids: list[str]) -> list[dict]:
+    """Personal bests set by these (just imported) workouts: better than every other workout."""
+    if not workout_ids:
+        return []
+    rows = cached(store)
+    chosen = set(workout_ids)
+    result = []
+    for row in rows:
+        if row["id"] not in chosen:
+            continue
+        for kind, key, value, lower in _efforts(row["bests"]):
+            others = [other["bests"][kind][key] for other in rows
+                      if other["id"] != row["id"] and key in (other["bests"].get(kind) or {})]
+            if others and all((value < other if lower else value > other) for other in others):
+                result.append({"workout_id": row["id"], "kind": kind, "key": key, "label": _label(kind, key),
+                               "value": value, "unit": "s" if kind == "run" else "W", "previous_best": min(others) if lower else max(others)})
+    return result
 
 
 def records(store, months: int | None = None, today: date | None = None, zone=None) -> dict:
-    _refresh_cache(store)
     since = None
     if months:
         today = today or datetime.now(zone).date()
         since = today - timedelta(days=round(months * 30.44))
-    rows = [row | {"bests": _clean(row["bests"])} for row in store.cached_bests(METHOD)
-            if since is None or local_day(row["ts"], zone) >= since]
+    rows = [row for row in cached(store) if since is None or local_day(row["ts"], zone) >= since]
     running = []
     for meters, label in RUN_DISTANCES:
         efforts = sorted(((row["bests"]["run"][str(meters)], row) for row in rows
@@ -195,10 +290,10 @@ def records(store, months: int | None = None, today: date | None = None, zone=No
             {"workout_id": row["id"], "date": local_day(row["ts"], zone).isoformat(), "sport": row["sport"],
              "watts": watts} for watts, row in efforts[:TOP]]})
     return {"since": since.isoformat() if since else None, "running": running, "cycling_power": power,
-            "workouts_checked": len(rows),
+            "workouts_checked": sum(row["sport"] in RUNNING | CYCLING for row in rows),
             "rule": ("Running: fastest stretch of the given distance inside any run, elapsed time, from distance samples; "
-                     "faster than the world record is discarded. Cycling: highest average power over the window, "
-                     "gaps over 30 s count as zero.")}
+                     "a stretch never crosses a GPS distance jump and faster than the world record is discarded. "
+                     "Cycling: highest average power over the window, gaps over 30 s count as zero.")}
 
 
 def efficiency(store, months: int = 12, today: date | None = None, zone=None) -> dict:

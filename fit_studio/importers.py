@@ -30,7 +30,7 @@ SPORTS = {"run": "running", "corsa": "running", "bike": "cycling", "riding": "cy
           "trail_run": "trail_running", "virtual_run": "running", "hike": "hiking",
           "weight_training": "strength_training", "biking": "cycling"}
 # Formats whose coordinates are already in degrees (FIT stores semicircles).
-DEGREE_FORMATS = {"gpx", "tcx"}
+DEGREE_FORMATS = {"gpx", "tcx", "apple_health"}
 
 
 class ImportProblem(ValueError):

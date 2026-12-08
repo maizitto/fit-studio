@@ -40,8 +40,9 @@ class ZoneTests(unittest.TestCase):
     def test_gaps_and_missing_values_do_not_count(self):
         rows = [[0, 150], [10, None], [20, 150], [30, 150], [100, 150], [110, 150]]
         result = time_in_zones(workout(rows), 200)
-        # 0-10 counts, 10-20 is missing, 20-30 counts, 30-100 is a 70 s gap, 100-110 counts.
-        self.assertEqual(result["seconds_with_hr"], 30)
+        # Each value holds until the next heart-rate value, up to 30 s: 0-20 and 20-30 count,
+        # 30-100 is a 70 s gap, 100-110 counts.
+        self.assertEqual(result["seconds_with_hr"], 40)
 
     def test_no_samples(self):
         self.assertIsNone(time_in_zones({"session": {}, "samples": {"fields": [], "rows": []}}, 190))

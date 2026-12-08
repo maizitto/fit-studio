@@ -220,6 +220,8 @@ class BackupTests(unittest.TestCase):
         from fit_studio.store import SCHEMA_VERSION
         path = self.backup_file()
         old = sqlite3.connect(path)
+        for table in ["workout_gear", "gear", "watched_files"]:
+            old.execute(f"DROP TABLE {table}")
         old.execute("DROP TABLE workout_feel")
         old.execute("DROP TABLE workout_bests")
         old.execute("DROP TABLE assistant_activity")

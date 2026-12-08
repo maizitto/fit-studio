@@ -99,8 +99,8 @@ class LibraryRecordsTests(unittest.TestCase):
         self.assertEqual(times, sorted(times))
         self.assertEqual(len(times), 3)
         cached = self.store.db.execute("SELECT count(*) FROM workout_bests WHERE method=?", (METHOD,)).fetchone()[0]
-        self.assertEqual(cached, 5)  # four runs and one ride
-        self.assertEqual(self.store.workouts_without_bests(METHOD, ["running", "cycling"]), [])
+        self.assertEqual(cached, len(self.workouts))  # every workout: bests, heart-rate histogram, route
+        self.assertEqual(self.store.workouts_without_bests(METHOD), [])
 
     def test_recent_only(self):
         self.assertEqual(records(self.store, months=1, today=date(2027, 6, 1))["workouts_checked"], 0)
@@ -115,7 +115,7 @@ class LibraryRecordsTests(unittest.TestCase):
     def test_cache_dropped_with_workout(self):
         records(self.store, today=TODAY)
         self.store.delete(self.workouts[0]["id"])
-        self.assertEqual(self.store.db.execute("SELECT count(*) FROM workout_bests").fetchone()[0], 4)
+        self.assertEqual(self.store.db.execute("SELECT count(*) FROM workout_bests").fetchone()[0], len(self.workouts) - 1)
 
     def test_efficiency(self):
         result = efficiency(self.store, today=TODAY)

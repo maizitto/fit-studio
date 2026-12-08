@@ -131,6 +131,76 @@ class BrowserTests(unittest.TestCase):
         page.locator(".record-effort").first.click()
         expect(page.locator("#library-view")).to_be_visible()
 
+    def test_settings_and_gear(self):
+        page = self.page
+        page.click("#nav-settings")
+        expect(page.locator("#inbox-panel")).to_be_visible()
+        page.click("[data-gear-new]")
+        page.fill("#gear-form [name=name]", "Road shoes")
+        page.fill("#gear-form [name=start_km]", "100")
+        page.click("#gear-form button[type=submit]")
+        expect(page.locator(".gear-table tbody tr")).to_contain_text("Road shoes")
+        width = page.locator(".gear-bar i").evaluate("(bar) => bar.getBoundingClientRect().width")
+        self.assertGreater(width, 0, "the usage bar has no width: inline styles blocked?")
+        page.click("#nav-library")
+        page.locator(".workout-open").first.click()
+        page.select_option("#workout-gear", label="Road shoes")
+        expect(page.locator("#toast")).to_have_text("Saved.")
+        page.click("#nav-settings")
+        page.locator("[data-gear-edit]").first.click()
+        page.once("dialog", lambda dialog: dialog.accept())
+        page.click("[data-gear-delete]")
+        expect(page.locator(".gear-table")).to_have_count(0)
+
+    def test_load_and_routes(self):
+        page = self.page
+        page.click("#nav-progress")
+        expect(page.locator("#load-panel")).to_contain_text("Training load")
+        expect(page.locator("#heatmap-panel")).to_be_visible()
+        page.click("#load-panel [data-basis=hr]")
+        expect(page.locator("#load-panel")).to_be_visible()
+
+    def test_compare_side_by_side(self):
+        page = self.page
+        opened = False
+        for index in range(page.locator(".workout-open").count()):
+            page.locator(".workout-open").nth(index).click()
+            page.wait_for_timeout(400)
+            if page.locator("[data-compare-with]").count():
+                page.locator("[data-compare-with]").first.click()
+                opened = True
+                break
+        self.assertTrue(opened, "no example workout has a comparable session")
+        expect(page.locator("#compare-panel .compare-table tbody tr").first).to_be_visible()
+        expect(page.locator("#compare-panel .gap-chart")).to_be_visible()
+        page.click("[data-close-compare]")
+        expect(page.locator("#compare-panel")).to_be_hidden()
+
+    def test_basic_accessibility(self):
+        page = self.page
+        for view in ["library", "plan", "diary", "progress", "export", "settings"]:
+            page.evaluate(f"showView('{view}')")
+            page.wait_for_timeout(300)
+            problems = page.evaluate("""() => {
+              const visible = (el) => el.offsetParent !== null || el.getClientRects().length > 0;
+              const named = (el) => (el.getAttribute('aria-label') || el.getAttribute('aria-labelledby') || el.title || el.textContent || '').trim()
+                || (el.labels && el.labels.length) || el.closest('label');
+              const out = [];
+              for (const el of document.querySelectorAll('button, a[href], input:not([type=hidden]), select, textarea'))
+                if (visible(el) && !named(el) && !(el.placeholder || '').trim()) out.push('no name: ' + el.outerHTML.slice(0, 80));
+              for (const img of document.querySelectorAll('img')) if (!img.hasAttribute('alt')) out.push('no alt: ' + img.src);
+              const ids = [...document.querySelectorAll('[id]')].map((el) => el.id);
+              for (const id of new Set(ids.filter((id, i) => ids.indexOf(id) !== i))) out.push('duplicate id: ' + id);
+              if (!document.documentElement.lang) out.push('no lang');
+              return out;
+            }""")
+            self.assertEqual(problems, [], f"{view}: accessibility problems")
+
+    def test_manifest(self):
+        response = self.page.request.get(self.url + "static/manifest.webmanifest")
+        self.assertEqual(response.status, 200)
+        self.assertEqual(response.json()["display"], "standalone")
+
     def test_italian(self):
         page = self.page
         page.click("#lang-switch")
@@ -143,11 +213,14 @@ class BrowserTests(unittest.TestCase):
     def test_no_horizontal_overflow_on_a_phone(self):
         page = self.page
         page.set_viewport_size({"width": 375, "height": 812})
-        for view in ["library", "plan", "diary", "progress", "export"]:
+        for view in ["library", "plan", "diary", "progress", "export", "settings"]:
             page.evaluate(f"showView('{view}')")
             page.wait_for_timeout(300)
             overflow = page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
-            self.assertLessEqual(overflow, 1, f"{view} scrolls sideways on a 375 px screen")
+            wide = page.evaluate("""() => [...document.querySelectorAll('body *')].filter((el) => el.getClientRects().length
+              && el.getBoundingClientRect().right > document.documentElement.clientWidth + 1 && !el.closest('.table-wrap, .sidebar nav'))
+              .slice(0, 5).map((el) => el.tagName + '.' + el.className)""")
+            self.assertLessEqual(overflow, 1, f"{view} scrolls sideways on a 375 px screen: {wide}")
 
 
 if __name__ == "__main__":

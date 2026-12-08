@@ -10,14 +10,14 @@ Rules, enforced here and not in prompts:
 """
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any, Literal, Union
 
 import json
 import uuid
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag, ValidationError, model_validator
 
 from .store import LibraryStore, now
 
@@ -46,11 +46,110 @@ class Goal(_Strict):
     notes: str = Field(default="", max_length=2000)
 
 
+TARGET_LIMITS = {"pace": (120, 900, "seconds per km"), "hr": (60, 230, "bpm"), "power": (30, 2000, "W")}
+MAX_WATCH_STEPS = 100
+
+
+class Target(_Strict):
+    """pace: seconds per km, from the faster to the slower; hr: bpm; power: watts."""
+    type: Literal["pace", "hr", "power"]
+    low: float = Field(alias="from")
+    high: float = Field(alias="to")
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    @model_validator(mode="after")
+    def _range(self):
+        lowest, highest, unit = TARGET_LIMITS[self.type]
+        if not lowest <= self.low <= self.high <= highest:
+            raise ValueError(f"{self.type} target must be from {lowest} to {highest} {unit}, with from <= to")
+        return self
+
+
+class Step(_Strict):
+    """One part of a structured session. Give minutes or distance_m, or neither (until the lap button)."""
+    kind: Literal["warmup", "active", "recovery", "rest", "cooldown"] = "active"
+    minutes: float | None = Field(default=None, gt=0, le=600)
+    distance_m: int | None = Field(default=None, ge=50, le=100_000)
+    target: Target | None = None
+    note: str = Field(default="", max_length=80)
+
+    @model_validator(mode="after")
+    def _one_length(self):
+        if self.minutes is not None and self.distance_m is not None:
+            raise ValueError("give minutes or distance_m, not both")
+        return self
+
+
+class Repeat(_Strict):
+    repeat: int = Field(ge=2, le=50)
+    steps: list[Step] = Field(min_length=1, max_length=10)
+
+
+def _step_kind(value) -> str:
+    return "repeat_block" if isinstance(value, Repeat) or (isinstance(value, dict) and "repeat" in value) else "single_step"
+
+
+SessionPart = Annotated[Union[Annotated[Step, Tag("single_step")], Annotated[Repeat, Tag("repeat_block")]], Discriminator(_step_kind)]
+
+
 class PlannedSession(_Strict):
     date: date
     sport: str = Field(min_length=1, max_length=40)
     minutes: int = Field(ge=1, le=600)
     description: str = Field(default="", max_length=500)
+    steps: list[SessionPart] = Field(default_factory=list, max_length=30)
+
+    @model_validator(mode="after")
+    def _watch_limit(self):
+        count = sum(1 + len(part.steps) if isinstance(part, Repeat) else 1 for part in self.steps)
+        if count > MAX_WATCH_STEPS:
+            raise ValueError(f"at most {MAX_WATCH_STEPS} steps in a session, repeats included")
+        return self
+
+
+def _compact(value):
+    """Drop empty optional values from steps, so a plan without them keeps its exact stored form."""
+    if isinstance(value, dict):
+        return {key: _compact(item) for key, item in value.items() if item is not None and item != ""}
+    if isinstance(value, list):
+        return [_compact(item) for item in value]
+    return value
+
+
+KIND_LABELS = {"warmup": "warm-up", "active": "", "recovery": "recovery", "rest": "rest", "cooldown": "cool-down"}
+
+
+def _clock(seconds: float) -> str:
+    seconds = round(seconds)
+    return f"{seconds // 60}:{seconds % 60:02d}"
+
+
+def step_text(step: dict) -> str:
+    if "repeat" in step:
+        return f"{step['repeat']} × (" + " + ".join(step_text(part) for part in step["steps"]) + ")"
+    if step.get("minutes") is not None:
+        minutes = step["minutes"]
+        length = f"{minutes:g} min" if minutes >= 1 else f"{round(minutes * 60)} s"
+    elif step.get("distance_m") is not None:
+        meters = step["distance_m"]
+        length = f"{meters / 1000:g} km" if meters >= 1000 else f"{meters} m"
+    else:
+        length = "until lap"
+    text = " ".join(part for part in [length, KIND_LABELS.get(step.get("kind", "active"), "")] if part)
+    target = step.get("target")
+    if target:
+        if target["type"] == "pace":
+            text += f" @ {_clock(target['from'])}–{_clock(target['to'])}/km"
+        else:
+            text += f" @ {target['from']:g}–{target['to']:g} {'bpm' if target['type'] == 'hr' else 'W'}"
+    if step.get("note"):
+        text += f" ({step['note']})"
+    return text
+
+
+def steps_text(steps: list[dict]) -> str:
+    """'10 min warm-up · 5 × (3 min @ 4:10–4:25/km + 2 min recovery) · 10 min cool-down'"""
+    return " · ".join(step_text(step) for step in steps or [])
 
 
 class Plan(_Strict):
@@ -67,11 +166,19 @@ def normalize(target: str, content) -> dict:
     try:
         model = MODELS[target].model_validate(content)  # type: ignore[attr-defined]
     except ValidationError as error:
-        problems = "; ".join(f"{'.'.join(map(str, e['loc'])) or target}: {e['msg']}" for e in error.errors()[:5])
+        def where(loc):
+            return ".".join(str(part) for part in loc if part not in {"single_step", "repeat_block"} and "[" not in str(part)) or target
+        problems = "; ".join(f"{where(e['loc'])}: {e['msg'].removeprefix('Value error, ')}" for e in error.errors()[:5])
         raise ContextError("invalid_content", f"Invalid {target}: {problems}", 422) from None
-    data = model.model_dump(mode="json")
+    data = model.model_dump(mode="json", by_alias=True)
     if target == "plan":
-        data["sessions"].sort(key=lambda s: (s["date"], s["sport"], s["minutes"], s["description"]))
+        for session in data["sessions"]:
+            if session.get("steps"):
+                session["steps"] = _compact(session["steps"])
+            else:
+                session.pop("steps", None)
+        data["sessions"].sort(key=lambda s: (s["date"], s["sport"], s["minutes"], s["description"],
+                                             json.dumps(s.get("steps", []), sort_keys=True)))
     return data
 
 

@@ -67,8 +67,24 @@ function proposalCard(p) {
   </article>`;
 }
 
+// Steps of a structured session, as in context.steps_text: "10 min warm-up · 5 × (3 min @ 4:10–4:25/km + 2 min recovery)".
+const KIND_TEXT = { warmup: "warm-up", active: "", recovery: "recovery", rest: "rest", cooldown: "cool-down" };
+const mmss = (seconds) => `${Math.floor(Math.round(seconds) / 60)}:${String(Math.round(seconds) % 60).padStart(2, "0")}`;
+function stepText(step) {
+  if (step.repeat) return `${step.repeat} × (${step.steps.map(stepText).join(" + ")})`;
+  const length = step.minutes != null ? (step.minutes >= 1 ? `${nf.format(step.minutes)} min` : `${Math.round(step.minutes * 60)} s`)
+    : step.distance_m != null ? (step.distance_m >= 1000 ? `${nf.format(step.distance_m / 1000)} km` : `${step.distance_m} m`) : t("until lap");
+  let text = [length, t(KIND_TEXT[step.kind || "active"] || "")].filter(Boolean).join(" ");
+  const target = step.target;
+  if (target) text += target.type === "pace" ? ` @ ${mmss(target.from)}–${mmss(target.to)}/km` : ` @ ${integer.format(target.from)}–${integer.format(target.to)} ${target.type === "hr" ? "bpm" : "W"}`;
+  if (step.note) text += ` (${step.note})`;
+  return text;
+}
+const stepsText = (steps) => (steps || []).map(stepText).join(" · ");
+window.stepsText = stepsText;
+
 function sessionText(s) {
-  return s ? `${escape(sportName(s.sport))} · ${s.minutes} min${s.description ? ` · <span data-user>${escape(s.description)}</span>` : ""}` : "—";
+  return s ? `${escape(sportName(s.sport))} · ${s.minutes} min${s.description ? ` · <span data-user>${escape(s.description)}</span>` : ""}${s.steps?.length ? `<small class="steps-line" data-user>${escape(stepsText(s.steps))}</small>` : ""}` : "—";
 }
 
 function planChangeRow(c) {
@@ -158,7 +174,7 @@ function planExports(sessions) {
   const upcoming = sessions.filter((s) => s.date >= iso).length;
   return `<div class="plan-exports"><a class="button button-outline button-small" href="/api/plan/calendar.ics?lang=${window.FIT_LANG || "en"}" download>${icon("calendar")}${escape(t("Add to calendar (.ics)"))}</a>
     ${upcoming ? `<a class="button button-outline button-small" href="/api/plan/workouts.zip" download>${icon("export")}${escape(t("Workouts for the watch ({n} .fit)", { n: upcoming }))}</a>` : ""}
-    <p class="option-note">${escape(t("The calendar file updates the same events when you import it again. Each .fit workout is one timed step named after the session; many Garmin watches load them from GARMIN/NewFiles over USB."))}</p></div>`;
+    <p class="option-note">${escape(t("The calendar file updates the same events when you import it again. Each .fit workout has the session's steps (warm-up, repeats, targets) or, without steps, one timed step named after the session; many Garmin watches load them from GARMIN/NewFiles over USB."))}</p></div>`;
 }
 
 function planView() {
@@ -166,7 +182,7 @@ function planView() {
   const sessions = plan?.content.sessions || [];
   const a = planState.adherence;
   const entries = a?.plan_version === plan?.version ? a.sessions : [];
-  const rows = sessions.map((s, i) => `<tr class="${entries[i]?.status || ""}"><td>${longDate(s.date)}</td><td>${escape(sportName(s.sport))}</td><td>${s.minutes} min</td><td data-user>${escape(s.description)}</td><td class="actual-cell">${actualCell(entries[i])}</td></tr>`).join("");
+  const rows = sessions.map((s, i) => `<tr class="${entries[i]?.status || ""}"><td>${longDate(s.date)}</td><td>${escape(sportName(s.sport))}</td><td>${s.minutes} min</td><td data-user>${escape(s.description)}${s.steps?.length ? `<small class="steps-line">${icon("spark")}${escape(stepsText(s.steps))}</small>` : ""}</td><td class="actual-cell">${actualCell(entries[i])}</td></tr>`).join("");
   const unplanned = a?.unplanned?.length ? `<p class="option-note">${t("Not in the plan:")} ${a.unplanned.map((w) => `<button class="link-button" data-open-actual="${escape(w.id)}">${escape(sportName(w.sport))} ${escape(formatDate(w.start))}</button>`).join(", ")}</p>` : "";
   const body = sessions.length ? `${a ? adherenceSummary(a) : ""}<div class="table-wrap"><table class="change-table plan-table"><thead><tr><th>Date</th><th>Sport</th><th>Time</th><th>Notes</th><th>Actual</th></tr></thead><tbody>${rows}</tbody></table></div>${unplanned}
     <p class="option-note">${escape(t("Matched by sport and day. “Different” means the duration is more than {pct}% away from the plan.", { pct: a?.rule.duration_tolerance_pct ?? 25 }))}</p>${planExports(sessions)}${revisionNote(plan, "plan")}`
@@ -216,19 +232,25 @@ function planForm() {
       <select name="sport" aria-label="Sport">${[...new Set([...sportChoices, s.sport])].map((v) => `<option value="${escape(v)}" ${v === s.sport ? "selected" : ""}>${escape(sportName(v))}</option>`).join("")}</select>
       <input type="number" name="minutes" min="1" max="600" required value="${s.minutes}" aria-label="Minutes">
       <input name="description" maxlength="500" value="${escape(s.description)}" placeholder="Notes" aria-label="Notes">
-      <button type="button" class="remove-button" data-remove="${i}" aria-label="Remove session">${icon("close")}</button></div>`).join("");
+      <button type="button" class="remove-button" data-remove="${i}" aria-label="Remove session">${icon("close")}</button>
+      ${s.steps?.length ? `<p class="steps-kept">${escape(t("Steps for the watch: {steps}", { steps: stepsText(s.steps) }))} <button type="button" class="link-button" data-drop-steps="${i}">${escape(t("Remove steps"))}</button></p>` : ""}</div>`).join("");
   return `<form id="plan-form" class="edit-form"><h2 id="plan-title">Edit plan</h2>${outdatedNote("plan")}${rows || `<p class="muted-line">No sessions.</p>`}
     <button type="button" class="text-button" data-add-session>${icon("plus")}Add session</button>
     <div class="proposal-actions"><button class="button button-dark" type="submit">Save plan</button><button class="button button-outline" type="button" data-cancel>Cancel</button></div></form>`;
 }
 
+// Steps are not edited in the form (they come from an assistant's suggestion); they are kept as they are.
 function readPlanForm() {
-  return [...document.querySelectorAll("#plan-form .session-row")].map((row) => ({
-    date: row.querySelector("[name=date]").value,
-    sport: row.querySelector("[name=sport]").value,
-    minutes: Number(row.querySelector("[name=minutes]").value),
-    description: row.querySelector("[name=description]").value.trim(),
-  }));
+  return [...document.querySelectorAll("#plan-form .session-row")].map((row) => {
+    const steps = planState.draft.sessions[Number(row.dataset.row)]?.steps;
+    return {
+      date: row.querySelector("[name=date]").value,
+      sport: row.querySelector("[name=sport]").value,
+      minutes: Number(row.querySelector("[name=minutes]").value),
+      description: row.querySelector("[name=description]").value.trim(),
+      ...(steps?.length ? { steps } : {}),
+    };
+  });
 }
 
 function goalFromForm(form) {
@@ -309,6 +331,16 @@ $("#plan-view").addEventListener("click", async (event) => {
     renderPlanPage();
     return;
   }
+  const drop = event.target.closest("[data-drop-steps]");
+  if (drop) {
+    planState.draft.sessions = readPlanForm().map((session, i) => {
+      if (i !== Number(drop.dataset.dropSteps)) return session;
+      const { steps, ...rest } = session;
+      return rest;
+    });
+    renderPlanPage();
+    return;
+  }
   if (event.target.closest("#refresh-plan")) { loadPlan(); return; }
   const actual = event.target.closest("[data-open-actual]");
   if (actual) { showView("library"); openWorkout(actual.dataset.openActual); return; }
@@ -354,6 +386,7 @@ $("#plan-view").addEventListener("submit", (event) => {
 const TOOL_LABELS = {
   list_workouts: "Listed workouts", get_workout: "Opened a workout", get_splits: "Asked for splits",
   get_training_context: "Read goal and plan", get_plan_adherence: "Read plan versus actual", get_weekly_summary: "Read weekly totals",
+  get_training_load: "Read the training load", compare_workouts: "Compared two workouts side by side", get_gear: "Read the gear",
   get_proposal: "Checked a suggestion", get_comparable_workouts: "Compared workouts", list_diary_questions: "Read the diary",
   propose_change: "Proposed a change", get_records: "Read personal bests", get_efficiency_trend: "Read the efficiency trend",
 };

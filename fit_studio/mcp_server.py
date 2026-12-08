@@ -19,7 +19,9 @@ from .context import ContextError, TrainingContext
 from .diary import Diary
 from .exports import IDENTIFIERS, is_location
 from .importers import LAP_FIELDS, SWIM_FIELDS
-from .records import efficiency, records
+from .compare import compare
+from .load import training_load
+from .records import cached, efficiency, records, workout_records
 from .splits import SplitProblem, custom_splits
 from .store import LibraryStore
 from .training import Training
@@ -27,8 +29,12 @@ from .zones import time_in_zones
 
 INSTRUCTIONS = """FIT Studio holds the athlete's imported workouts, current goal and training plan.
 Read before you advise: call get_training_context, get_plan_adherence, get_weekly_summary and
-list_diary_questions first; get_records and get_efficiency_trend show progress over time; open single workouts with get_workout only when you need their splits,
-and use get_splits for other split lengths (400 m, a mile, every 5 minutes).
+list_diary_questions first; get_records, get_efficiency_trend and get_training_load show progress
+and fatigue over time; open single workouts with get_workout only when you need their splits,
+and use get_splits for other split lengths (400 m, a mile, every 5 minutes). compare_workouts puts
+two sessions side by side by distance. get_gear lists shoes and bikes with their distance.
+Plan sessions may carry steps (warm-up, repeats, pace/heart-rate/power targets): they go to the
+athlete's watch as written, so propose targets only from the athlete's own data.
 The athlete may rate effort (rpe 1-10) and add a note to a workout: read them as how it felt.
 To compare a session with similar earlier ones, use get_comparable_workouts and quote its reasons.
 You cannot change the goal or plan. Use propose_change with the base_version you read;
@@ -76,6 +82,9 @@ def build_server(data_dir: Path | str | None = None, read_only: bool | None = No
         """One workout with session totals, splits or swim sets, units and data-quality notes.
         hr_zones (time in five heart-rate zones) is included when the athlete set a maximum heart rate.
         athlete_feel is the athlete's own effort rating (1-10) and note, or null.
+        aerobic_decoupling: how much lower efficiency (speed or power per heartbeat) was in the second
+        half than in the first, after a 10-minute warm-up, for runs and rides of 40+ minutes; under 5%
+        usually means steady and aerobic. best_efforts: this workout's best efforts with all-time rank.
         Samples, GPS and identifiers are not included."""
         workout = store.get(workout_id)
         if workout is None:
@@ -87,6 +96,13 @@ def build_server(data_dir: Path | str | None = None, read_only: bool | None = No
         max_hr = store.setting("max_hr")
         if max_hr is not None:
             view["hr_zones"] = time_in_zones(workout, max_hr)  # None when there are no heart-rate samples
+        analysis = next(iter(cached(store, [workout_id])), {}).get("bests", {})
+        view["aerobic_decoupling"] = analysis.get("drift")
+        view["left_out_as_measurement_errors"] = analysis.get("clean")
+        view["best_efforts"] = [{k: r[k] for k in ["label", "value", "unit", "rank", "of", "personal_best_when_set"]}
+                                for r in workout_records(store, workout_id)]
+        gear_id = store.workout_gear(workout_id)
+        view["gear"] = next((g["name"] for g in store.gear_list() if g["id"] == gear_id), None) if gear_id else None
         return view
 
     @tool
@@ -140,6 +156,37 @@ def build_server(data_dir: Path | str | None = None, read_only: bool | None = No
         return efficiency(store, months)
 
     @tool
+    def get_training_load(months: int = 6, basis: str = "effort") -> dict:
+        """Daily training load with fitness (42-day average), fatigue (7-day) and form (fitness minus
+        fatigue), and weekly loads marked sharp_rise when more than 30% above the 4 weeks before.
+        basis "effort": effort rating x minutes (unrated workouts count 0); "hr": minutes in each
+        heart-rate zone x zone number (needs the athlete's maximum heart rate). Check coverage."""
+        if basis not in {"effort", "hr"} or not 1 <= months <= 24:
+            return {"error": "invalid_arguments", "message": "basis is effort or hr; months 1 to 24."}
+        result = training_load(store, months, basis)
+        result["days"] = result["days"][-120:]  # the full series is long; recent days are enough to advise
+        return result
+
+    @tool
+    def compare_workouts(first_workout_id: str, second_workout_id: str) -> dict:
+        """Two workouts aligned by distance: elapsed-time gap and heart rate every 100 m (or more for
+        long sessions), 1 km splits of each, session totals, and whether they share start and finish."""
+        items = store.get_many([first_workout_id, second_workout_id]) if first_workout_id != second_workout_id else None
+        if items is None:
+            return {"error": "not_found", "message": "Give two different workout ids from the library."}
+        result = compare(items[0], items[1])
+        step = max(1, len(result["points"]) // 100)
+        result["points"] = result["points"][::step]
+        return result
+
+    @tool
+    def get_gear() -> dict:
+        """Shoes, bikes and other gear with distance and hours so far, the athlete's replacement limit
+        and how much of it is used, sessions and last use. Read-only."""
+        return {"gear": [{k: g[k] for k in ["name", "kind", "km", "hours", "sessions", "limit_km", "limit_pct",
+                                             "retired", "last_used", "default_for"]} for g in store.gear_list()]}
+
+    @tool
     def get_proposal(proposal_id: str) -> dict:
         """Status of a proposal you made: pending, approved, rejected, stale or expired.
         decision_note is the athlete's note to you; applied lists changes that were not kept."""
@@ -172,8 +219,13 @@ def build_server(data_dir: Path | str | None = None, read_only: bool | None = No
 
             target: "goal" or "plan". base_version: the version you read (0 if none exists).
             content for goal: {"title", "target_date"?, "weekly_hours"?, "notes"?}.
-            content for plan: {"sessions": [{"date": "YYYY-MM-DD", "sport", "minutes", "description"?}]}
-            (send the complete plan, not only the changed sessions).
+            content for plan: {"sessions": [{"date": "YYYY-MM-DD", "sport", "minutes", "description"?, "steps"?}]}
+            (send the complete plan, not only the changed sessions, and keep the steps you do not change).
+            steps (optional, sent to the athlete's watch): a list of
+              {"kind": "warmup"|"active"|"recovery"|"rest"|"cooldown", "minutes"? or "distance_m"?,
+               "target"?: {"type": "pace", "from": s/km faster, "to": s/km slower} | {"type": "hr", "from", "to"} (bpm)
+                          | {"type": "power", "from", "to"} (watts), "note"?}
+              or {"repeat": 2-50, "steps": [...]}. A step with neither minutes nor distance lasts until the lap button.
             reason: one or two sentences the athlete will read. request_key: optional id for safe retries.
             """
             try:

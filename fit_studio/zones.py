@@ -2,11 +2,12 @@
 
 Five zones as a share of maximum heart rate: below 65%, 65-80%, 80-88%, 88-95%, 95% and above.
 Time in zone is weighted by the time to the next sample (gaps over 30 s count as missing)
-and, when pauses are known, only active time counts. Nothing is estimated: without a
+and, when pauses are known, only active time counts. Heart-rate spikes (cleaning.py) are left out. Nothing is estimated: without a
 maximum heart rate or heart-rate samples there are no zones.
 """
 from __future__ import annotations
 
+from .cleaning import hr_spikes
 from .splits import active_intervals, overlap, valid
 
 ZONE_BOUNDS_PCT = [65, 80, 88, 95]
@@ -35,7 +36,10 @@ def time_in_zones(workout: dict, max_hr: int) -> dict | None:
     if "t_s" not in fields or "fc" not in fields:
         return None
     ti, hi = fields.index("t_s"), fields.index("fc")
-    rows = sorted((row for row in samples.get("rows", []) if valid(row[ti])), key=lambda row: row[ti])
+    rows = sorted((row for row in samples.get("rows", []) if valid(row[ti]) and valid(row[hi]) and row[hi] > 0),
+                  key=lambda row: row[ti])
+    spikes = hr_spikes([(row[ti], row[hi]) for row in rows])
+    rows = [row for i, row in enumerate(rows) if i not in spikes]
     session = workout.get("session", {})
     elapsed = session.get("elapsed_s") if valid(session.get("elapsed_s")) else (workout.get("timing") or {}).get("elapsed_s")
     active = active_intervals(workout, elapsed)
@@ -57,7 +61,7 @@ def time_in_zones(workout: dict, max_hr: int) -> dict | None:
     for row, amount in zip(table, seconds):
         row["seconds"] = round(amount)
         row["pct"] = round(amount / total * 100, 1)
-    return {"max_hr": max_hr, "zones": table, "seconds_with_hr": round(total),
+    return {"max_hr": max_hr, "zones": table, "seconds_with_hr": round(total), "hr_spikes_left_out": len(spikes),
             "basis": "active time" if active else "recorded time (pauses unknown)",
             "rule": "Share of maximum heart rate: <65%, 65-80%, 80-88%, 88-95%, >=95%."}
 

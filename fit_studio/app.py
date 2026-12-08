@@ -1,9 +1,10 @@
 """Loopback-only API over the persistent local library."""
 from __future__ import annotations
 
-import hashlib
 import json
+import mimetypes
 import os
+import subprocess
 import sys
 import tempfile
 import threading
@@ -22,16 +23,20 @@ from . import __version__
 from .context import ContextError, TrainingContext
 from .diary import Diary
 from .demo import demo_workouts, seed_demo_context, seed_demo_feel
+from .analysis import hr_spike_times
+from .compare import compare
 from .exports import build_export
-from .formats import archive_members
-from .importers import ImportProblem, parse_upload
+from .heatmap import heatmap
+from .importers import ImportProblem
+from .ingest import after_import, import_archive, import_bytes
+from .load import training_load
 from .pack import HEADINGS, build_pack, to_markdown
 from .planexport import plan_calendar, workouts_zip
-from .records import efficiency, fill_cache, records
+from .records import cached, efficiency, fill_cache, records, workout_records
 from .splits import SplitProblem, custom_splits
-from .store import MAX_WORKOUTS, BackupProblem, FeelProblem, LibraryFull, LibraryStore, default_data_dir
+from .store import MAX_WORKOUTS, BackupProblem, FeelProblem, GearProblem, LibraryFull, LibraryStore, default_data_dir
 from .training import Training
-from .watcher import FolderWatcher
+from .watcher import FolderWatcher, check_folder
 from .zones import MAX_MAX_HR, MIN_MAX_HR, ZONE_BOUNDS_PCT, check_max_hr, time_in_zones
 
 PACKAGE = Path(__file__).resolve().parent
@@ -40,9 +45,10 @@ RUN_SCRIPT = PACKAGE.parent / "run.py"  # present in a downloaded copy, absent w
 IN_CHECKOUT = RUN_SCRIPT.is_file() and (PACKAGE.parent / "pyproject.toml").is_file()
 MAX_FILE_BYTES = 32 * 1024 * 1024
 MAX_BACKUP_BYTES = 2 * 1024 * 1024 * 1024
-MAX_ARCHIVE_BYTES = 2 * 1024 * 1024 * 1024
+MAX_ARCHIVE_BYTES = 8 * 1024 * 1024 * 1024
 MAX_JSON_BYTES = 1024 * 1024
 LOCAL_HOSTS = ["127.0.0.1", "localhost", "[::1]"]
+mimetypes.add_type("application/manifest+json", ".webmanifest")
 
 
 def _quietly(function, *args):
@@ -53,14 +59,44 @@ def _quietly(function, *args):
         return None
 
 
-def create_app(data_dir: Path | str | None = None, watch: Path | str | None = None) -> FastAPI:
+def default_inbox(store: LibraryStore) -> Path:
+    """The folder watched unless the athlete chooses another: visible in the home folder for the
+    default library, inside the library folder for any other."""
+    if store.data_dir.resolve() == default_data_dir().resolve():
+        return Path.home() / "FIT Studio Inbox"
+    return store.data_dir / "Inbox"
+
+
+def create_app(data_dir: Path | str | None = None, watch: Path | str | None = None, inbox: bool = False) -> FastAPI:
+    """watch: a folder given on the command line, for this run only. inbox: watch the folder saved in
+    settings, or the default inbox (created if missing), unless the athlete turned watching off."""
     app = FastAPI(title="FIT Studio", docs_url=None, redoc_url=None, openapi_url=None)
     store = LibraryStore(data_dir)
     app.state.store = store
     app.state.watcher = None
-    if watch:
-        app.state.watcher = FolderWatcher(store, watch)
+    app.state.watch_source = None
+    app.state.watch_lock = threading.Lock()
+
+    def start_watching(folder: Path, source: str):
+        if app.state.watcher:
+            app.state.watcher.stop()
+        app.state.watcher = FolderWatcher(store, folder)
         app.state.watcher.start()
+        app.state.watch_source = source
+
+    if watch:
+        start_watching(Path(watch), "command_line")
+    elif inbox and store.setting("watch_enabled", True):
+        saved = store.setting("watch_folder")
+        try:
+            if saved:
+                start_watching(Path(saved), "setting")
+            else:
+                folder = default_inbox(store)
+                folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+                start_watching(folder, "default")
+        except (ValueError, OSError):
+            app.state.watcher = None  # reported in the dashboard: the saved folder is missing
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOCAL_HOSTS)
     # Best efforts for workouts imported by an older version, computed once in the background.
     threading.Thread(target=_quietly, args=(fill_cache, store), name="fit-studio-bests", daemon=True).start()
@@ -98,6 +134,74 @@ def create_app(data_dir: Path | str | None = None, watch: Path | str | None = No
                 "mcp": {"command": sys.executable, "args": args},
                 "watch": app.state.watcher.state if app.state.watcher else None}
 
+    # -- Watched folder ------------------------------------------------------------
+
+    def watch_info() -> dict:
+        watcher = app.state.watcher
+        saved = store.setting("watch_folder")
+        return {"enabled": watcher is not None, "source": app.state.watch_source,
+                "folder": str(watcher.folder) if watcher else (saved or str(default_inbox(store))),
+                "default_folder": str(default_inbox(store)), "saved_folder": saved,
+                "state": watcher.state if watcher else None,
+                "missing": bool(inbox and not watcher and store.setting("watch_enabled", True)),
+                "fixed": app.state.watch_source == "command_line"}
+
+    @app.get("/api/watch")
+    def get_watch():
+        return watch_info()
+
+    @app.put("/api/watch")
+    async def put_watch(request: Request):
+        if app.state.watch_source == "command_line":
+            raise HTTPException(409, "The folder was chosen with --watch when FIT Studio started.")
+        body = await json_body(request)
+        enabled = body.get("enabled", True)
+        folder = body.get("folder")
+        if not isinstance(enabled, bool) or (folder is not None and not isinstance(folder, str)):
+            raise HTTPException(400, "Send enabled: true or false and folder as text or null.")
+        with app.state.watch_lock:
+            if not enabled:
+                if app.state.watcher:
+                    app.state.watcher.stop()
+                app.state.watcher, app.state.watch_source = None, None
+                store.set_setting("watch_enabled", False)
+                return watch_info()
+            if folder and folder.strip():
+                try:
+                    path = check_folder(folder.strip(), store.data_dir)
+                except ValueError as error:
+                    raise HTTPException(422, str(error)) from None
+                source, saved = "setting", str(path)
+            else:
+                path = default_inbox(store)
+                path.mkdir(parents=True, exist_ok=True, mode=0o700)
+                source, saved = "default", None
+            start_watching(path, source)
+            store.set_setting("watch_folder", saved)
+            store.set_setting("watch_enabled", None)  # default: on
+        return watch_info()
+
+    @app.post("/api/watch/scan")
+    async def scan_now():
+        if not app.state.watcher:
+            raise HTTPException(409, "No folder is being watched.")
+        added = await run_in_threadpool(app.state.watcher.scan, 0)
+        return {"added": added, **watch_info()}
+
+    @app.post("/api/watch/reveal")
+    def reveal_folder():
+        """Open the watched folder in Finder, Explorer or the desktop's file manager."""
+        if not app.state.watcher:
+            raise HTTPException(409, "No folder is being watched.")
+        folder = str(app.state.watcher.folder)
+        command = (["open", folder] if sys.platform == "darwin" else ["explorer", folder] if os.name == "nt"
+                   else ["xdg-open", folder])
+        try:
+            subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # noqa: S603 - fixed program, own folder
+        except OSError:
+            raise HTTPException(501, "Cannot open a file manager on this computer.") from None
+        return {"opened": folder}
+
     @app.get("/api/workouts")
     def workouts():
         return {"workouts": store.summaries()}
@@ -108,7 +212,70 @@ def create_app(data_dir: Path | str | None = None, watch: Path | str | None = No
         if item is None:
             raise HTTPException(404, "Workout not found.")
         # Full decoded sources are available only through the explicit detailed export.
-        return {k: v for k, v in item.items() if k != "source_data"} | {"feel": store.feel(workout_id)}
+        analysis = next(iter(cached(store, [workout_id])), {}).get("bests", {})
+        extra = {"drift": analysis.get("drift"), "clean": analysis.get("clean")}
+        if (analysis.get("clean") or {}).get("hr_spikes"):
+            samples = item.get("samples") or {}
+            extra["hr_spike_times"] = hr_spike_times(samples.get("fields") or [], samples.get("rows") or [])
+        return {k: v for k, v in item.items() if k != "source_data"} | {
+            "feel": store.feel(workout_id), "gear_id": store.workout_gear(workout_id), "analysis": extra}
+
+    @app.get("/api/workouts/{workout_id}/records")
+    def workout_bests(workout_id: str):
+        if store.get(workout_id) is None:
+            raise HTTPException(404, "Workout not found.")
+        return {"records": workout_records(store, workout_id)}
+
+    @app.put("/api/workouts/{workout_id}/gear")
+    async def put_workout_gear(workout_id: str, request: Request):
+        body = await json_body(request)
+        gear_id = body.get("gear_id")
+        if gear_id is not None and not isinstance(gear_id, str):
+            raise HTTPException(400, "gear_id must be text or null.")
+        saved = store.set_workout_gear(workout_id, gear_id)
+        if saved is None:
+            raise HTTPException(404, "Workout not found.")
+        if saved is False:
+            raise HTTPException(404, "Gear not found.")
+        return {"gear_id": gear_id}
+
+    @app.get("/api/compare")
+    def compare_workouts(a: str, b: str):
+        items = store.get_many([a, b]) if a != b else None
+        if items is None:
+            raise HTTPException(404, "Choose two different workouts from the library.")
+        return compare(items[0], items[1])
+
+    # -- Gear ------------------------------------------------------------------------
+
+    @app.get("/api/gear")
+    def list_gear():
+        return {"gear": store.gear_list()}
+
+    @app.post("/api/gear")
+    async def create_gear(request: Request):
+        body = await json_body(request)
+        try:
+            return store.save_gear(None, body)
+        except GearProblem as error:
+            raise HTTPException(422, str(error)) from None
+
+    @app.put("/api/gear/{gear_id}")
+    async def update_gear(gear_id: str, request: Request):
+        body = await json_body(request)
+        try:
+            saved = store.save_gear(gear_id, body)
+        except GearProblem as error:
+            raise HTTPException(422, str(error)) from None
+        if not saved:
+            raise HTTPException(404, "Gear not found.")
+        return saved
+
+    @app.delete("/api/gear/{gear_id}")
+    def delete_gear(gear_id: str):
+        if not store.delete_gear(gear_id):
+            raise HTTPException(404, "Gear not found.")
+        return {"removed": True}
 
     @app.put("/api/workouts/{workout_id}/feel")
     async def put_feel(workout_id: str, request: Request):
@@ -167,26 +334,6 @@ def create_app(data_dir: Path | str | None = None, watch: Path | str | None = No
         return Response(data, media_type="application/octet-stream", headers={
             "Content-Disposition": f"attachment; filename*=UTF-8''{quote(safe)}"})
 
-    def import_archive(path: str) -> dict:
-        """Each supported file in the ZIP is imported on its own, with its own stored original."""
-        added, duplicates, errors, files = [], 0, [], 0
-        for name, raw, hint in archive_members(path):
-            files += 1
-            if isinstance(raw, ImportProblem):
-                errors.append({"file": name, "message": str(raw)})
-                continue
-            try:
-                result = store.add(parse_upload(raw, name, hint), (hashlib.sha256(raw).hexdigest(), name, raw))
-            except (ImportProblem, LibraryFull) as error:
-                errors.append({"file": name, "message": str(error)})
-                if isinstance(error, LibraryFull):
-                    break
-                continue
-            added += result["added"]
-            duplicates += result["duplicates"]
-        _quietly(fill_cache, store)
-        return {"added": added, "duplicates": duplicates, "errors": errors[:200], "files": files}
-
     @app.post("/api/import")
     async def import_file(request: Request, filename: str):
         if not filename or len(filename) > 1024:
@@ -199,12 +346,12 @@ def create_app(data_dir: Path | str | None = None, watch: Path | str | None = No
                     async for chunk in request.stream():
                         size += len(chunk)
                         if size > MAX_ARCHIVE_BYTES:
-                            raise HTTPException(413, "The archive is larger than 2 GB.")
+                            raise HTTPException(413, "The archive is larger than 8 GB.")
                         upload.write(chunk)
                 if not size:
                     raise HTTPException(400, "The file is empty.")
                 try:
-                    return await run_in_threadpool(import_archive, name)
+                    return await run_in_threadpool(import_archive, store, name)
                 except ImportProblem as error:
                     raise HTTPException(422, str(error)) from None
             finally:
@@ -219,10 +366,8 @@ def create_app(data_dir: Path | str | None = None, watch: Path | str | None = No
         raw = bytes(data)
         try:
             # Parsing is CPU-bound; keep the event loop responsive during a FIT import.
-            parsed = await run_in_threadpool(parse_upload, raw, filename)
-            source = (hashlib.sha256(raw).hexdigest(), Path(filename).name, raw)
-            result = await run_in_threadpool(store.add, parsed, source)
-            await run_in_threadpool(_quietly, fill_cache, store)
+            result = await run_in_threadpool(import_bytes, store, raw, filename)
+            result["records"] = await run_in_threadpool(after_import, store, result["added"])
             return result
         except (ImportProblem, LibraryFull) as error:
             raise HTTPException(422, str(error)) from None
@@ -231,6 +376,7 @@ def create_app(data_dir: Path | str | None = None, watch: Path | str | None = No
     def demo():
         workouts = demo_workouts()
         result = store.add(workouts)
+        _quietly(fill_cache, store)
         seed_demo_feel(store, workouts)
         result["example_plan"] = seed_demo_context(app.state.context, [w["id"] for w in workouts if w["sport"] == "running"])
         return result
@@ -394,6 +540,18 @@ def create_app(data_dir: Path | str | None = None, watch: Path | str | None = No
     @app.get("/api/trends/efficiency")
     def get_efficiency(months: int = 12):
         return efficiency(store, months)
+
+    @app.get("/api/trends/load")
+    async def get_load(months: int = 6, basis: str = "effort"):
+        if basis not in {"effort", "hr"} or not 1 <= months <= 24:
+            raise HTTPException(400, "Choose basis effort or hr and 1 to 24 months.")
+        return await run_in_threadpool(training_load, store, months, basis)
+
+    @app.get("/api/heatmap")
+    async def get_heatmap(sport: str | None = None, months: int | None = None, area: int = 0):
+        if months is not None and not 1 <= months <= 120:
+            raise HTTPException(400, "months must be between 1 and 120.")
+        return await run_in_threadpool(heatmap, store, sport or None, months, area)
 
     # -- Backup and restore -------------------------------------------------------
 

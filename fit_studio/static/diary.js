@@ -48,7 +48,7 @@ function comparableSection(workout, data) {
     const deltas = [paceDelta(m.pace_delta_s, workout.sport) && t("pace {value}", { value: paceDelta(m.pace_delta_s, workout.sport) }),
       numeric(m.hr_delta) && t("HR {value} bpm", { value: signed(m.hr_delta) })].filter(Boolean).join(" · ");
     return `<li><button class="compare-open" data-open-compare="${escape(m.id)}"><strong>${escape(formatDate(m.start, true))}</strong><span>${escape(distance(m.dist_m))} · ${escape(duration(m.dur_s))}${numeric(m.fc_avg) ? ` · ${integer.format(m.fc_avg)} bpm` : ""}</span></button>
-      <small class="compare-reason">${escape(m.reason)}</small>${deltas ? `<small class="compare-delta">${escape(deltas)}</small>` : ""}</li>`;
+      <small class="compare-reason">${escape(m.reason)}</small>${deltas ? `<small class="compare-delta">${escape(deltas)}</small>` : ""}<button class="link-button compare-with" data-compare-with="${escape(m.id)}">${escape(t("Compare side by side"))}</button></li>`;
   }).join("");
   return `<div class="compare-block"><h3>Comparable sessions</h3><p class="option-note">${escape(rule)} ${escape(data.note)}</p><ul class="compare-list">${rows}</ul></div>`;
 }

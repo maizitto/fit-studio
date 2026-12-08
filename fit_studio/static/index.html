@@ -7,12 +7,16 @@
   <meta name="description" content="Your training history on your own computer. Your AI assistant suggests plan changes; nothing changes until you approve.">
   <title>FIT Studio</title>
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/static/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/static/icon-192.png">
   <link rel="stylesheet" href="/static/style.css">
   <script src="/static/i18n.js"></script>
   <script src="/static/app.js" defer></script>
   <script src="/static/plan.js" defer></script>
   <script src="/static/diary.js" defer></script>
   <script src="/static/progress.js" defer></script>
+  <script src="/static/insights.js" defer></script>
+  <script src="/static/settings.js" defer></script>
 </head>
 <body>
   <svg class="icon-defs" aria-hidden="true"><defs>
@@ -36,6 +40,9 @@
     <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7V4h6l3 3h9v13H3V7Z"/></symbol>
     <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4m8-4v4"/></symbol>
     <symbol id="i-trend" viewBox="0 0 24 24"><path d="m3 17 6-6 4 4 8-8m-6 0h6v6"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M4.9 4.9 7 7m10 10 2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></symbol>
+    <symbol id="i-shoe" viewBox="0 0 24 24"><path d="M3 16v-5l4-1 3 3 5 1 5 2v3H3v-3Z"/><path d="M7 10V6h3"/></symbol>
+    <symbol id="i-map" viewBox="0 0 24 24"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Zm6-3v15m6-12v15"/></symbol>
     <symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 2 3 7 7 3-7 3-3 7-3-7-7-3 7-3 3-7Z"/></symbol>
   </defs></svg>
 
@@ -48,6 +55,7 @@
       <button class="nav-item" id="nav-diary"><svg><use href="#i-file"/></svg>Diary</button>
       <button class="nav-item" id="nav-progress"><svg><use href="#i-trend"/></svg>Progress</button>
       <button class="nav-item" id="nav-export"><svg><use href="#i-export"/></svg>Export<span class="nav-arrow">↗</span></button>
+      <button class="nav-item" id="nav-settings"><svg><use href="#i-settings"/></svg>Settings</button>
     </nav>
     <div class="sidebar-note" id="sidebar-note"><span class="note-dot"></span><strong>Saved locally</strong><p>Your library is stored on this computer and kept between restarts.</p></div>
     <div class="local-status"><span class="status-dot"></span><div>Running locally<small id="app-version">FIT Studio</small></div><svg><use href="#i-lock"/></svg></div>
@@ -62,7 +70,7 @@
 
         <div id="drop-zone" class="drop-zone" role="region" aria-label="Import workouts">
           <div class="drop-illustration"><span class="paper paper-back"></span><span class="paper paper-front"><svg><use href="#i-upload"/></svg></span></div>
-          <div class="drop-copy"><h2>Import files or folders</h2><p>Drag files here or choose a folder.</p><div class="file-tags"><span>.FIT</span><span>.GPX</span><span>.TCX</span><span>.ZIP</span><span>.JSON</span></div></div>
+          <div class="drop-copy"><h2>Import files or folders</h2><p>Drag files here, choose a folder, or drop an Apple Health or Strava export ZIP.</p><div class="file-tags"><span>.FIT</span><span>.GPX</span><span>.TCX</span><span>.ZIP</span><span>.JSON</span></div></div>
           <button class="button button-outline" id="folder-button"><svg><use href="#i-folder"/></svg>Choose folder</button>
         </div>
         <input type="file" id="file-input" multiple accept=".fit,.gpx,.tcx,.gz,.zip,.json,.jsonl,.ndjson" hidden>
@@ -134,11 +142,20 @@
       </section>
 
       <section id="progress-view" hidden>
-        <div class="page-heading"><div><span class="page-index">(04) Progress</span><h1>Progress</h1><p class="page-description">Personal bests and aerobic efficiency, computed from your workouts. Assistants read the same numbers.</p></div>
+        <div class="page-heading"><div><span class="page-index">(04) Progress</span><h1>Progress</h1><p class="page-description">Training load, personal bests, aerobic efficiency and your routes, computed from your workouts. Assistants read the same numbers, never the routes.</p></div>
           <div class="range-switch" role="group" aria-label="Period"><button class="chip-button" data-range="">All time</button><button class="chip-button" data-range="12">12 months</button><button class="chip-button" data-range="3">3 months</button></div></div>
+        <section class="panel" id="load-panel" aria-label="Training load"></section>
         <section class="panel" id="records-panel" aria-label="Personal bests"></section>
         <section class="panel" id="efficiency-panel" aria-label="Efficiency"></section>
         <section class="panel" id="power-panel" aria-label="Cycling power"></section>
+        <section class="panel" id="heatmap-panel" aria-label="Routes map"></section>
+      </section>
+
+      <section id="settings-view" hidden>
+        <div class="page-heading"><div><span class="page-index">(06) Settings</span><h1>Settings</h1><p class="page-description">Where new workouts arrive, your shoes and bikes, and your heart rate. Saved in your library.</p></div></div>
+        <section class="panel" id="inbox-panel" aria-labelledby="inbox-title"></section>
+        <section class="panel" id="gear-panel" aria-labelledby="gear-title"></section>
+        <section class="panel" id="heart-panel" aria-labelledby="heart-title"></section>
       </section>
 
       <section id="plan-view" hidden>

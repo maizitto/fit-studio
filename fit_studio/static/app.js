@@ -185,16 +185,19 @@ function renderDetail() {
   $("#detail-card").innerHTML = `<div class="detail-header">${sportIcon(w.sport)}<div><h2>${escape(sportName(w.sport))}${isDemo(w) ? ' <span class="example-tag">EXAMPLE</span>' : ""}</h2><small>${escape(formatDate(w.ts, true))} · ${escape(formatTime(w.ts))}</small></div>${dataBadge(listEntry)}</div>
     <div class="detail-stats"><div class="detail-stat"><small>Distance</small><strong>${metricValue(numeric(session.dist_m) ? session.dist_m / 1000 : null, "km")}</strong></div><div class="detail-stat"><small>Active time</small><strong>${escape(duration(session.dur_s))}</strong></div><div class="detail-stat"><small>Avg HR</small><strong>${metricValue(session.fc_avg, "bpm")}</strong></div></div>
     ${feelSection(w.feel || {})}
+    <section class="insights-section" id="detail-insights" aria-live="polite"></section>
     <section class="chart-section"><div class="chart-toolbar"><h3>Chart</h3>${[["fc", "HR"], ["pace", labelPace], ["power", "Power"]].map(([value, label]) => `<button class="chart-tab ${state.metric === value ? "active" : ""}" data-metric="${value}" aria-pressed="${state.metric === value}">${label}</button>`).join("")}</div><p class="chart-note" id="chart-note"></p><div id="workout-chart"></div></section>
     ${routeSection(w)}
     <section class="zones-section" id="detail-zones" hidden></section>
     <section class="quality-section"><h3 class="detail-section-title">Data quality</h3>${qualityNotes}</section>
     ${lapTable(w)}
+    <section class="compare-panel" id="compare-panel" aria-live="polite" hidden></section>
     <section class="compare-section" id="detail-extras" aria-live="polite"></section>
     <div class="detail-source"><span title="${escape(w.provenance?.file || "")}">${escape(w.provenance?.file || "Imported source")}</span>${isDemo(w) ? "" : `<a class="remove-button" href="/api/workouts/${encodeURIComponent(w.id)}/source" download>Original file</a>`}<button class="remove-button" id="remove-workout">Remove from library</button></div>`;
   renderChart();
   if (splitChoice()) loadSplits();
   loadZones();
+  window.loadInsights?.(w);
   window.afterDetail?.(w);
 }
 
@@ -412,12 +415,13 @@ function chartData() {
   const sample = w.samples;
   if (sample?.fields?.includes(metricField) && sample.fields.includes("t_s")) {
     const yi = sample.fields.indexOf(metricField), xi = sample.fields.indexOf("t_s");
+    const spikes = metric === "fc" ? new Set(w.analysis?.hr_spike_times || []) : new Set();
     const points = sample.rows.map((row) => {
-      let y = row[yi];
+      let y = spikes.has(row[xi]) ? null : row[yi];
       if (metric === "pace") y = numeric(y) && y > 0 ? (cycling ? y * 3.6 : (swim ? 100 : 1000) / y) : null;
       return [numeric(row[xi]) ? row[xi] / 60 : null, y];
     }).filter(([x]) => numeric(x));
-    if (points.some(([, y]) => numeric(y))) return { points, units, basis: "Source samples · time in minutes", xUnit: "min" };
+    if (points.some(([, y]) => numeric(y))) return { points, units, basis: spikes.size ? "Source samples · time in minutes · measurement spikes hidden" : "Source samples · time in minutes", xUnit: "min" };
   }
   const fields = swim ? w.swim_set_fields : w.lap_fields;
   const rows = swim ? w.swim_sets : w.laps;
@@ -453,8 +457,11 @@ function renderChart() {
   const y = (value) => height - bottom - (value - minY) / (maxY - minY) * (height - top - bottom);
   const tick = (value) => state.metric === "pace" && units !== "km/h" ? `${Math.floor(Math.round(value) / 60)}:${String(Math.round(value) % 60).padStart(2, "0")}` : integer.format(value);
   const grids = [0, .5, 1].map((t) => { const v = minY + t * (maxY - minY), sy = y(v); return `<line class="grid" x1="${left}" y1="${sy}" x2="${width - right}" y2="${sy}"/><text x="${left - 8}" y="${sy + 3}" text-anchor="end">${tick(v)}</text>`; }).join("");
+  // Samples of one series can sit between rows of another (heart rate every 5 s, GPS every second):
+  // join values of the same series unless more than 30 s apart. Laps are always joined.
+  const maxGap = xUnit === "min" ? 0.5 : Infinity;
   const segments = []; let current = [];
-  for (const point of points) { if (numeric(point[1])) current.push(point); else if (current.length) { segments.push(current); current = []; } }
+  for (const point of valid) { if (current.length && point[0] - current.at(-1)[0] > maxGap) { segments.push(current); current = []; } current.push(point); }
   if (current.length) segments.push(current);
   const lines = segments.map((segment) => {
     const stride = Math.max(1, Math.ceil(segment.length / 300));
@@ -474,18 +481,19 @@ async function importFiles(allFiles) {
   if (!files.length) { toast("No FIT, GPX, TCX, ZIP or JSON files in the selection.", true); return; }
   state.importing = true;
   setImportBusy(true);
-  let added = [], duplicates = 0; const errors = [];
+  let added = [], duplicates = 0; const errors = [], records = [];
   try {
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
       $("#import-progress-text").textContent = t("Importing {i} of {n} · {file}", { i: i + 1, n: files.length, file: file.name });
       try {
         const archive = /\.zip$/i.test(file.name);
-        if (file.size > (archive ? 2048 : 32) * 1024 * 1024) throw new Error(archive ? t("The archive is larger than 2 GB.") : t("Exceeds the 32 MB per-file limit."));
+        if (file.size > (archive ? 8192 : 32) * 1024 * 1024) throw new Error(archive ? t("The archive is larger than 8 GB.") : t("Exceeds the 32 MB per-file limit."));
         if (archive) $("#import-progress-text").textContent = t("Reading the archive {file}… large exports take a few minutes.", { file: file.name });
         const response = await api(`/api/import?filename=${encodeURIComponent(file.name)}`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file });
         const result = await response.json();
         added.push(...result.added); duplicates += result.duplicates;
+        records.push(...(result.records || []));
         for (const problem of result.errors || []) errors.push({ file: `${file.name} › ${problem.file}`, message: t(problem.message) });
       } catch (error) { errors.push({ file: file.name, message: error.message }); }
     }
@@ -493,10 +501,24 @@ async function importFiles(allFiles) {
     const plural = (n, one, many) => t(n === 1 ? one : many, { n });
     const message = [plural(added.length, "1 workout imported", "{n} workouts imported"), duplicates && plural(duplicates, "1 duplicate skipped", "{n} duplicates skipped"),
       skipped && plural(skipped, "1 unsupported file ignored", "{n} unsupported files ignored"), errors.length && plural(errors.length, "1 file not imported", "{n} files not imported")].filter(Boolean).join(" · ");
-    $("#import-report").innerHTML = `<div class="report-line"><span>${escape(message)}</span><button class="dismiss-report" aria-label="Close import summary">${icon("close")}</button></div>${errors.length ? `<details open><summary>Check the files that were not imported</summary><ul>${errors.map((error) => `<li><strong>${escape(error.file)}</strong>: ${escape(error.message)}</li>`).join("")}</ul></details>` : ""}`;
+    $("#import-report").innerHTML = `<div class="report-line"><span>${escape(message)}</span><button class="dismiss-report" aria-label="Close import summary">${icon("close")}</button></div>${recordsReport(records)}${errors.length ? `<details open><summary>Check the files that were not imported</summary><ul>${errors.map((error) => `<li><strong>${escape(error.file)}</strong>: ${escape(error.message)}</li>`).join("")}</ul></details>` : ""}`;
     $("#import-report").hidden = false;
   } catch (error) { toast(error.message, true); }
   finally { state.importing = false; setImportBusy(false); $("#file-input").value = ""; $("#folder-input").value = ""; }
+}
+
+// New personal bests found by an import (records.new_records), shown with the import summary.
+function recordText(record) {
+  const value = record.unit === "s" ? clockText(record.value) : `${integer.format(record.value)} W`;
+  return t("New best: {label} {value}", { label: t(record.label), value });
+}
+function clockText(seconds) {
+  const total = Math.round(seconds), h = Math.floor(total / 3600), m = Math.floor(total % 3600 / 60), s = total % 60;
+  return h ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
+}
+function recordsReport(records) {
+  if (!records.length) return "";
+  return `<ul class="records-report">${records.slice(0, 8).map((r) => `<li><button class="link-button" data-open-record="${escape(r.workout_id)}">${icon("trend")}${escape(recordText(r))}</button></li>`).join("")}</ul>`;
 }
 
 function setImportBusy(busy) {
@@ -519,16 +541,17 @@ async function loadDemo() {
 
 function showView(view) {
   state.view = view;
-  for (const name of ["library", "plan", "diary", "progress", "export"]) {
+  for (const name of ["library", "plan", "diary", "progress", "export", "settings"]) {
     $(`#${name}-view`).hidden = view !== name;
     $(`#nav-${name}`).classList.toggle("active", view === name);
     if (view === name) $(`#nav-${name}`).setAttribute("aria-current", "page"); else $(`#nav-${name}`).removeAttribute("aria-current");
   }
-  $("#breadcrumb-page").textContent = t({ library: "Library", plan: "Plan", diary: "Diary", progress: "Progress", export: "Export" }[view]);
+  $("#breadcrumb-page").textContent = t({ library: "Library", plan: "Plan", diary: "Diary", progress: "Progress", export: "Export", settings: "Settings" }[view]);
   if (view === "export") schedulePreview();
   if (view === "plan") window.loadPlan?.();
   if (view === "diary") window.loadDiary?.();
   if (view === "progress") window.loadProgress?.();
+  if (view === "settings") window.loadSettings?.();
   history.replaceState(null, "", view === "library" ? location.pathname : `#${view}`);
   window.scrollTo({ top: 0, behavior: "instant" });
 }
@@ -711,6 +734,7 @@ $("#restore-input").addEventListener("change", async (event) => {
 });
 
 let knownCount = null;
+let seenRecords = null;
 async function pollStatus() {
   try {
     const status = await (await api("/api/status")).json();
@@ -718,15 +742,30 @@ async function pollStatus() {
     const watch = status.watch;
     if (watch) {
       const name = watch.folder.split(/[\\/]/).filter(Boolean).pop();
-      const last = watch.last_import ? t("Last: {file}", { file: watch.last_import.file }) : t("Waiting for new files.");
+      const last = watch.busy ? t("Reading {file}…", { file: watch.busy }) : watch.last_import ? t("Last: {file}", { file: watch.last_import.file }) : t("Waiting for new files.");
       const problem = watch.errors[0] ? t(" · {n} not imported", { n: watch.errors.length }) : "";
-      $("#sidebar-note").innerHTML = `<span class="note-dot live"></span><strong>${escape(t("Watching “{name}”", { name }))}</strong><p title="${escape(watch.folder)}">${escape(t("{n} imported automatically. ", { n: watch.imported }))}${escape(last)}${escape(problem)}</p>`;
+      $("#sidebar-note").innerHTML = `<span class="note-dot live"></span><strong>${escape(t("Watching “{name}”", { name }))}</strong><p title="${escape(watch.folder)}">${escape(t("{n} imported automatically. ", { n: watch.imported }))}${escape(last)}${escape(problem)}</p><button class="link-button" data-goto-settings>${escape(t("Folder settings"))}</button>`;
+      // Personal bests from files that arrived in the folder: tell once.
+      const keys = (watch.records || []).map((r) => `${r.workout_id}:${r.kind}:${r.key}`);
+      if (seenRecords && keys.some((key) => !seenRecords.has(key))) {
+        const fresh = watch.records.find((r) => !seenRecords.has(`${r.workout_id}:${r.kind}:${r.key}`));
+        toast(recordText(fresh));
+      }
+      seenRecords = new Set(keys);
+    } else {
+      $("#sidebar-note").innerHTML = `<span class="note-dot"></span><strong>${escape(t("Saved locally"))}</strong><p>${escape(t("Your library is stored on this computer and kept between restarts."))}</p><button class="link-button" data-goto-settings>${escape(t("Watch a folder"))}</button>`;
     }
     if (knownCount !== null && status.library.workouts !== knownCount && !state.importing) await refresh();
     knownCount = status.library.workouts;
-    if (watch) setTimeout(pollStatus, 8000);
   } catch (_) { /* Reported by the library view. */ }
+  clearTimeout(pollStatus.timer);
+  pollStatus.timer = setTimeout(pollStatus, 8000);
 }
+document.addEventListener("click", (event) => {
+  if (event.target.closest("[data-goto-settings]")) showView("settings");
+  const record = event.target.closest("[data-open-record]");
+  if (record && event.target.closest("#import-report")) { showView("library"); openWorkout(record.dataset.openRecord); }
+});
 
 refresh().then(() => {
   // Reopening the page restores the library stored locally on this computer.
@@ -734,6 +773,6 @@ refresh().then(() => {
   renderLibrary();
   // Links such as http://127.0.0.1:8765/#plan open a page directly.
   const linked = location.hash.slice(1);
-  if (["plan", "diary", "progress", "export"].includes(linked)) showView(linked);
+  if (["plan", "diary", "progress", "export", "settings"].includes(linked)) showView(linked);
   pollStatus();
 }).catch(() => toast("Local server not reachable. Start FIT Studio and reload the page.", true));

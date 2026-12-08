@@ -194,6 +194,7 @@ class McpStdio(unittest.IsolatedAsyncioTestCase):
             tools = {tool.name for tool in (await session.list_tools()).tools}
             self.assertEqual(tools, {"list_workouts", "get_workout", "get_training_context", "get_proposal", "propose_change",
                                      "get_plan_adherence", "get_weekly_summary", "get_splits", "get_records", "get_efficiency_trend",
+                                     "get_training_load", "compare_workouts", "get_gear",
                                      "get_comparable_workouts", "list_diary_questions"})
 
             async def call(name, **arguments):

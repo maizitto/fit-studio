@@ -136,6 +136,33 @@ def parse_tcx(data: bytes, filename: str, digest: str, sport_hint: str | None = 
     return result
 
 
+def gpx_track_points(track) -> list[dict]:
+    """Timed points of one <trk>, with optional heart rate, cadence, power and speed extensions."""
+    points = []
+    for point in (p for p in track.iter() if _local(p) == "trkpt"):
+        time = _child(point, "time")
+        moment = parse_time(time.text.strip()) if time is not None and time.text else None
+        try:
+            lat, lon = float(point.get("lat")), float(point.get("lon"))
+        except (TypeError, ValueError):
+            continue
+        if moment is None or not (-90 <= lat <= 90 and -180 <= lon <= 180):
+            continue
+        points.append({"timestamp": moment, "lat": lat, "lon": lon, "ele": _float(point, "ele"),
+                       "hr": _find_extension(point, "hr"), "cad": _find_extension(point, "cad"),
+                       "power": _float(point, "power") if _child(point, "power") is not None else _find_extension(point, "power")})
+    points.sort(key=lambda p: p["timestamp"])
+    return points
+
+
+def gpx_points(data: bytes) -> list[dict]:
+    """All timed points of a GPX file (every track), sorted by time."""
+    root = _xml(data, "GPX")
+    points = [point for track in root.iter() if _local(track) == "trk" for point in gpx_track_points(track)]
+    points.sort(key=lambda p: p["timestamp"])
+    return points
+
+
 def parse_gpx(data: bytes, filename: str, digest: str, sport_hint: str | None = None) -> list[dict]:
     root = _xml(data, "GPX")
     tracks = [element for element in root.iter() if _local(element) == "trk"]
@@ -143,22 +170,9 @@ def parse_gpx(data: bytes, filename: str, digest: str, sport_hint: str | None = 
         raise ImportProblem("No track found in the GPX file.")
     result = []
     for track in tracks:
-        points = []
-        for point in (p for p in track.iter() if _local(p) == "trkpt"):
-            time = _child(point, "time")
-            moment = parse_time(time.text.strip()) if time is not None and time.text else None
-            try:
-                lat, lon = float(point.get("lat")), float(point.get("lon"))
-            except (TypeError, ValueError):
-                continue
-            if moment is None or not (-90 <= lat <= 90 and -180 <= lon <= 180):
-                continue
-            points.append({"timestamp": moment, "lat": lat, "lon": lon, "ele": _float(point, "ele"),
-                           "hr": _find_extension(point, "hr"), "cad": _find_extension(point, "cad"),
-                           "power": _float(point, "power") if _child(point, "power") is not None else _find_extension(point, "power")})
+        points = gpx_track_points(track)
         if len(points) < 2:
             raise ImportProblem("The GPX track has fewer than two timed points.")
-        points.sort(key=lambda p: p["timestamp"])
         distance, records = 0.0, []
         for i, point in enumerate(points):
             if i:

@@ -46,6 +46,7 @@
     "LAP": "GIRO", "SPLIT": "PARZIALE", "METRES": "METRI", "/KM": "/KM", "BPM": "BPM", "/100 M": "/100 M",
     "First 10 and last shown. The export includes all of them.": "Mostrati i primi 10 e l'ultimo. L'esportazione li comprende tutti.",
     "Source samples · time in minutes": "Campioni della fonte · tempo in minuti",
+    "Source samples · time in minutes · measurement spikes hidden": "Campioni della fonte · tempo in minuti · picchi di misura nascosti",
     "Lap averages from source · not instantaneous samples": "Medie per giro dalla fonte · non campioni istantanei",
     "No data series available.": "Nessuna serie di dati disponibile.", "This metric is not in the samples or laps.": "Questa metrica non è nei campioni né nei giri.",
     "No distances available.": "Nessuna distanza disponibile.", "No durations available.": "Nessuna durata disponibile.",
@@ -260,9 +261,102 @@
 
   Object.assign(IT, {
     "Add to calendar (.ics)": "Aggiungi al calendario (.ics)", "Workouts for the watch ({n} .fit)": "Allenamenti per l'orologio ({n} .fit)",
-    "The calendar file updates the same events when you import it again. Each .fit workout is one timed step named after the session; many Garmin watches load them from GARMIN/NewFiles over USB.":
-      "Importando di nuovo il file del calendario si aggiornano gli stessi eventi. Ogni allenamento .fit è un solo passo a tempo con il nome della sessione; molti orologi Garmin li caricano da GARMIN/NewFiles via USB.",
+    "The calendar file updates the same events when you import it again. Each .fit workout has the session's steps (warm-up, repeats, targets) or, without steps, one timed step named after the session; many Garmin watches load them from GARMIN/NewFiles over USB.":
+      "Importando di nuovo il file del calendario si aggiornano gli stessi eventi. Ogni allenamento .fit contiene i passi della sessione (riscaldamento, ripetute, obiettivi) oppure, senza passi, un solo passo a tempo con il nome della sessione; molti orologi Garmin li caricano da GARMIN/NewFiles via USB.",
     "There is no plan to export.": "Non c'è un piano da esportare.", "There are no upcoming sessions in the plan.": "Nel piano non ci sono sessioni in programma.",
+  });
+
+
+  // 3.2: inbox, Apple Health, structured sessions, load, decoupling, gear, comparison, routes.
+  Object.assign(IT, {
+    "Settings": "Impostazioni", "(06) Settings": "(06) Impostazioni",
+    "Where new workouts arrive, your shoes and bikes, and your heart rate. Saved in your library.": "Dove arrivano i nuovi allenamenti, le tue scarpe e bici, e la tua frequenza cardiaca. Salvato nella tua libreria.",
+    "Drag files here, choose a folder, or drop an Apple Health or Strava export ZIP.": "Trascina qui i file, scegli una cartella o trascina lo ZIP di un export di Apple Salute o Strava.",
+    "Training load, personal bests, aerobic efficiency and your routes, computed from your workouts. Assistants read the same numbers, never the routes.": "Carico di allenamento, record personali, efficienza aerobica e i tuoi percorsi, calcolati dai tuoi allenamenti. Gli assistenti leggono gli stessi numeri, mai i percorsi.",
+    "Watched folder": "Cartella monitorata", "Watching": "Monitoro", "Stop watching": "Smetti di monitorare", "Not watching a folder.": "Nessuna cartella monitorata.",
+    "The saved folder is missing: choose it again or use the default.": "La cartella salvata non esiste più: sceglila di nuovo o usa quella predefinita.",
+    "Put new workout files here (FIT, GPX, TCX, JSON, a Strava or Apple Health export ZIP, or an unzipped Apple Health export folder) and they are imported within seconds, also after a restart. Files are read where they are; nothing is moved or deleted. Files already read are remembered.":
+      "Metti qui i nuovi file di allenamento (FIT, GPX, TCX, JSON, lo ZIP di un export di Strava o Apple Salute, oppure la cartella di un export di Apple Salute già estratto): vengono importati in pochi secondi, anche dopo un riavvio. I file vengono letti dove sono; niente viene spostato o cancellato. I file già letti vengono ricordati.",
+    "Open folder": "Apri cartella", "Check now": "Controlla ora", "Watch the default folder": "Monitora la cartella predefinita",
+    "Another folder": "Un'altra cartella", "Watch this folder": "Monitora questa cartella", "Back to the default folder": "Torna alla cartella predefinita",
+    "Chosen with --watch when FIT Studio started; restart without it to change the folder here.": "Scelta con --watch all'avvio di FIT Studio; riavvia senza per cambiarla da qui.",
+    "Stopped watching the folder.": "Cartella non più monitorata.", "Watching the folder.": "Cartella monitorata.", "No new files.": "Nessun file nuovo.",
+    "Folder settings": "Impostazioni cartella", "Watch a folder": "Monitora una cartella", "Saved locally": "Salvato in locale",
+    "Your library is stored on this computer and kept between restarts.": "La libreria è salvata su questo computer e resta tra un riavvio e l'altro.",
+    "The folder was chosen with --watch when FIT Studio started.": "La cartella è stata scelta con --watch all'avvio di FIT Studio.",
+    "No folder is being watched.": "Nessuna cartella monitorata.", "Cannot open a file manager on this computer.": "Su questo computer non riesco ad aprire il gestore file.",
+    "Give the full path of the folder, e.g. /Users/you/Workouts.": "Scrivi il percorso completo della cartella, per esempio /Users/tu/Allenamenti.",
+    "Choose a folder for workout files, not the whole home folder or disk.": "Scegli una cartella per i file di allenamento, non tutta la cartella utente o il disco.",
+    "Choose a folder outside the library folder.": "Scegli una cartella fuori dalla cartella della libreria.",
+    "Shoes and bikes": "Scarpe e bici", "Add": "Aggiungi", "Gear": "Attrezzatura", "Gear used": "Attrezzatura usata", "Distance": "Distanza", "Sessions": "Sessioni", "Last used": "Ultimo uso",
+    "No shoes or bikes yet.": "Nessuna scarpa o bici per ora.", "Shoes": "Scarpe", "Bike": "Bici", "Other": "Altro", "retired": "ritirata", "Retired": "Ritirata",
+    "Over your limit: time for a new pair?": "Oltre il tuo limite: è ora di cambiarle?", "Edit gear": "Modifica attrezzatura", "New gear": "Nuova attrezzatura",
+    "Name": "Nome", "Kind": "Tipo", "e.g. Road shoes, blue": "es. Scarpe da strada, blu", "Replace after (km)": "Da cambiare dopo (km)", "No limit": "Nessun limite",
+    "Already used before (km)": "Già usate prima (km)", "Use for new workouts of": "Usa per i nuovi allenamenti di", "No sport": "Nessuno sport", "Notes": "Note", "Save": "Salva", "Delete": "Elimina", "Edit": "Modifica",
+    "New workouts of the chosen sport get this gear automatically; change it in any workout's detail.": "I nuovi allenamenti dello sport scelto ricevono questa attrezzatura in automatico; puoi cambiarla nel dettaglio di ogni allenamento.",
+    "Delete this gear? Workouts keep their data; only the link to this gear is removed.": "Eliminare questa attrezzatura? Gli allenamenti restano com'erano; si toglie solo il collegamento.",
+    "Give the gear a name of up to 80 characters.": "Dai all'attrezzatura un nome di massimo 80 caratteri.", "Kind must be shoes, bike or other.": "Il tipo deve essere scarpe, bici o altro.",
+    "Unknown sport for new workouts.": "Sport sconosciuto per i nuovi allenamenti.", "Invalid gear details.": "Dati dell'attrezzatura non validi.", "Gear not found.": "Attrezzatura non trovata.",
+    "None": "Nessuna", "None (add shoes or bikes in Settings)": "Nessuna (aggiungi scarpe o bici nelle Impostazioni)",
+    "Maximum heart rate": "Frequenza cardiaca massima",
+    "Used for heart-rate zones, easy-run efficiency and the heart-rate training load. A value from a maximal test is best.": "Serve per le zone cardio, l'efficienza delle corse facili e il carico calcolato dal cuore. Il valore di un test massimale è il migliore.",
+    "Personal best": "Record personale", "Best on the day": "Record quel giorno", "Best efforts in this workout": "Migliori tratti di questo allenamento",
+    "Aerobic decoupling": "Deriva cardiaca", "Under 5%: steady and aerobic.": "Sotto il 5%: sforzo regolare e aerobico.",
+    "5% or more: heart rate rose for the same output. Heat, hills, fatigue or a pace too fast for the distance can cause it.": "5% o più: i battiti sono saliti a parità di sforzo. Può dipendere da caldo, salite, stanchezza o da un ritmo troppo alto per la distanza.",
+    "Compare side by side": "Confronta fianco a fianco", "Comparing…": "Confronto…", "Close": "Chiudi", "Split": "Parziale", "First": "Primo", "Second": "Secondo", "HR": "FC",
+    "Same start and finish.": "Stessa partenza e arrivo.", "Different routes: compared by distance only.": "Percorsi diversi: confronto solo per distanza.",
+    "No GPS in one of them: compared by distance only.": "Uno dei due non ha GPS: confronto solo per distanza.",
+    "Not enough distance samples in both workouts to compare.": "Non ci sono abbastanza campioni di distanza in entrambi per confrontarli.",
+    "this workout ahead": "questo avanti", "this workout behind": "questo indietro", "level": "alla pari",
+    "Choose two different workouts from the library.": "Scegli due allenamenti diversi dalla libreria.",
+    "Aligned by distance from each start. Gap is the second workout's elapsed time minus the first's at the same distance: negative means the second was ahead. Heart rate is the last sample within 30 s.":
+      "Allineati per distanza dalla partenza. Il distacco è il tempo del secondo meno quello del primo alla stessa distanza: negativo vuol dire che il secondo era davanti. La FC è l'ultimo campione entro 30 s.",
+    "Training load": "Carico di allenamento", "Load basis": "Base del carico", "Effort × minutes": "Fatica × minuti", "Heart-rate zones": "Zone cardio",
+    "Fitness": "Forma fisica", "Fatigue": "Fatica", "Form": "Forma del giorno", "Workouts with a load": "Allenamenti con carico",
+    "Daily load": "Carico del giorno", "Fitness (42 days)": "Forma fisica (42 giorni)", "Fatigue (7 days)": "Fatica (7 giorni)", "in progress": "in corso", "sharp rise": "aumento brusco",
+    "Week from": "Settimana dal", "Load": "Carico", "Avg of 4 weeks before": "Media 4 settimane prima", "Change": "Variazione",
+    "1 week rose more than 30% above the 4 weeks before.": "1 settimana è salita oltre il 30% rispetto alle 4 precedenti.",
+    "Set your maximum heart rate in Settings to use heart-rate zones.": "Imposta la frequenza cardiaca massima nelle Impostazioni per usare le zone cardio.", "Open Settings": "Apri Impostazioni",
+    "No rated workouts in this period: rate effort in a workout's detail, or switch to heart-rate zones.": "Nessun allenamento con voto di fatica in questo periodo: dai un voto nel dettaglio di un allenamento, o passa alle zone cardio.",
+    "No workouts with heart-rate samples in this period.": "Nessun allenamento con campioni di frequenza cardiaca in questo periodo.",
+    " Assistants read it with get_training_load.": " Gli assistenti lo leggono con get_training_load.",
+    "Load: effort rating (1-10) x minutes; unrated workouts count 0. Fitness: 42-day weighted average of daily load; fatigue: 7-day; form: yesterday's fitness minus fatigue. A sharp rise is a week more than 30% above the average of the 4 weeks before. A description of training done, not a prediction.":
+      "Carico: voto di fatica (1-10) × minuti; gli allenamenti senza voto contano 0. Forma fisica: media pesata del carico giornaliero su 42 giorni; fatica: su 7 giorni; forma del giorno: forma fisica di ieri meno fatica. Un aumento brusco è una settimana oltre il 30% sopra la media delle 4 precedenti. Descrive l'allenamento fatto, non è una previsione.",
+    "Load: minutes in each heart-rate zone x zone number (1-5); workouts without heart rate count 0. Fitness: 42-day weighted average of daily load; fatigue: 7-day; form: yesterday's fitness minus fatigue. A sharp rise is a week more than 30% above the average of the 4 weeks before. A description of training done, not a prediction.":
+      "Carico: minuti in ogni zona cardio × numero della zona (1-5); gli allenamenti senza frequenza cardiaca contano 0. Forma fisica: media pesata del carico giornaliero su 42 giorni; fatica: su 7 giorni; forma del giorno: forma fisica di ieri meno fatica. Un aumento brusco è una settimana oltre il 30% sopra la media delle 4 precedenti. Descrive l'allenamento fatto, non è una previsione.",
+    "Choose basis effort or hr and 1 to 24 months.": "Scegli la base effort o hr e da 1 a 24 mesi.",
+    "Your routes": "I tuoi percorsi", "Running": "Corsa", "Cycling": "Ciclismo", "Walking": "Camminata", "All sports": "Tutti gli sport", "Sport": "Sport", "Area": "Zona",
+    "No workouts with GPS in this period.": "Nessun allenamento con GPS in questo periodo.",
+    " Darker lines are routes you ran more often. Never sent to assistants.": " Le linee più scure sono i percorsi fatti più spesso. Mai inviati agli assistenti.",
+    "Routes whose start is within 25 km of each other form one area; up to 2,000 most recent per area, 200 points each. Drawn in your browser; no map service is contacted.":
+      "I percorsi che partono entro 25 km l'uno dall'altro formano una zona; fino ai 2.000 più recenti per zona, 200 punti ciascuno. Disegnati nel tuo browser; nessun servizio di mappe viene contattato.",
+    "until lap": "fino al giro", "warm-up": "riscaldamento", "recovery": "recupero", "rest": "pausa", "cool-down": "defaticamento", "Remove steps": "Togli i passi",
+    "Read the training load": "Ha letto il carico di allenamento", "Compared two workouts side by side": "Ha confrontato due allenamenti", "Read the gear": "Ha letto l'attrezzatura",
+    "The archive is larger than 8 GB.": "L'archivio supera 8 GB.", "Reading the archive {file}… large exports take a few minutes.": "Leggo l'archivio {file}… gli export grandi richiedono qualche minuto.",
+    "export.xml is not an Apple Health export.": "export.xml non è un export di Apple Salute.", "This Apple Health export declares entities and is not read.": "Questo export di Apple Salute dichiara delle entità e non viene letto.",
+    "Unreadable Apple Health export: export.xml is not valid XML.": "Export di Apple Salute illeggibile: export.xml non è un XML valido.",
+    "No export.xml in this Apple Health export.": "In questo export di Apple Salute manca export.xml.", "This Apple Health export contains no workouts.": "Questo export di Apple Salute non contiene allenamenti.",
+    "Distance over time is measured from the route; the total is Apple's.": "La distanza nel tempo è misurata sul percorso; il totale è quello di Apple.",
+    "No heart-rate records were found inside this workout's time.": "Nessun dato di frequenza cardiaca nell'orario di questo allenamento.",
+  });
+  Object.assign(IT, {
+    "{rank} of {n}": "{rank} su {n}", "New best: {label} {value}": "Nuovo record: {label} {value}", "Reading {file}…": "Leggo {file}…",
+    "{n} imported automatically since FIT Studio started, {d} already in the library.": "{n} importati in automatico dall'avvio di FIT Studio, {d} già in libreria.",
+    "{n} files not imported": "{n} file non importati", "Default folder: {folder}": "Cartella predefinita: {folder}",
+    "{km} of {limit} km": "{km} di {limit} km", "{km} km": "{km} km", "default for {sport}": "predefinita per {sport}",
+    "The highest value in your library is {n} bpm.": "Il valore più alto nella tua libreria è {n} bpm.",
+    "First half {a} at {ha} bpm, second half {b} at {hb} bpm, over {n} minutes after a 10-minute warm-up.": "Prima metà {a} a {ha} bpm, seconda metà {b} a {hb} bpm, su {n} minuti dopo 10 minuti di riscaldamento.",
+    "Left out of zones, bests and drift as measurement errors: {list}. The stored data is unchanged.": "Esclusi da zone, record e deriva come errori di misura: {list}. I dati salvati non cambiano.",
+    "1 heart-rate spike": "1 picco di frequenza cardiaca",
+    "{n} heart-rate spikes": "{n} picchi di frequenza cardiaca",
+    "1 GPS distance jump": "1 salto di distanza del GPS",
+    "{n} GPS distance jumps": "{n} salti di distanza del GPS",
+    "Compared with {date}": "Confronto con {date}", "At {km} km this workout is {gap}.": "A {km} km questo allenamento è {gap}.",
+    "{t} ahead": "{t} avanti", "{t} behind": "{t} indietro", "Time gap by distance: at the end this workout is {gap}.": "Distacco per distanza: alla fine questo allenamento è {gap}.",
+    "{n} weeks rose more than 30% above the 4 weeks before.": "{n} settimane sono salite oltre il 30% rispetto alle 4 precedenti.",
+    "Fitness {f}, fatigue {g}, form {h}.": "Forma fisica {f}, fatica {g}, forma del giorno {h}.",
+    "Area {i}: 1 route, last {date}": "Zona {i}: 1 percorso, ultimo {date}", "Area {i}: {n} routes, last {date}": "Zona {i}: {n} percorsi, ultimo {date}",
+    "{n} routes drawn on top of each other": "{n} percorsi sovrapposti", "Steps for the watch: {steps}": "Passi per l'orologio: {steps}",
   });
 
   // Messages from the server: import problems, data-quality notes and API errors.
@@ -361,6 +455,10 @@
     [/^Unreadable (GPX|TCX) file: the XML is not valid\.$/, (m) => `File ${m[1]} illeggibile: l'XML non è valido.`],
     [/^The archive has more than ([\d,]+) workout files\.$/, (m) => `L'archivio ha più di ${m[1].replace(/,/g, ".")} file di allenamento.`],
     [/^Unexpected error: (.*)$/s, (m) => `Errore imprevisto: ${m[1]}`],
+    [/^This folder does not exist: (.*)$/s, (m) => `Questa cartella non esiste: ${m[1]}`],
+    [/^Skipped: empty or larger than ([\d,.]+) MB\.$/, (m) => `Saltato: vuoto o più grande di ${m[1].replace(/,/g, ".")} MB.`],
+    [/^More than ([\d,]+) files and folders: choose a smaller folder\.$/, (m) => `Più di ${m[1].replace(/,/g, ".")} file e cartelle: scegli una cartella più piccola.`],
+    [/^(Limit|Starting distance) must be between (\d+) and ([\d,]+) km\.$/, (m) => `${m[1] === "Limit" ? "Il limite" : "La distanza iniziale"} deve essere tra ${m[2]} e ${m[3].replace(/,/g, ".")} km.`],
   ];
 
   const table = lang === "it" ? IT : {};

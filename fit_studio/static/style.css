@@ -598,3 +598,79 @@ h1::after { content: "."; color: var(--accent); }
 .route-end { fill: var(--ink); stroke: var(--paper); stroke-width: 1.5; }
 .route-km circle { fill: var(--paper); stroke: var(--ink); stroke-width: 1; }
 .route-km text { font-family: var(--mono); font-size: 8px; fill: var(--ink); stroke: none; }
+
+/* 3.2 — settings, gear, insights, comparison, load, routes map */
+.insights-section:empty { display: none; }
+.insights-section { display: grid; gap: 12px; margin: 18px 0 6px; }
+.record-chips { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 8px 0 0; padding: 0; }
+.record-chip { display: grid; gap: 1px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; min-width: 104px; }
+.record-chip strong { font-size: 12px; font-family: var(--mono); font-weight: 500; color: var(--muted); }
+.record-chip span { font-size: 18px; font-weight: 650; }
+.record-chip small { font-size: 11px; color: var(--muted); }
+.record-chip.best { border-color: var(--accent); background: var(--accent-soft); }
+.record-chip.best small { color: var(--accent-ink); }
+.drift-card { display: grid; grid-template-columns: auto 1fr; gap: 16px; align-items: start; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; }
+.drift-card div { display: grid; }
+.drift-card small { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.drift-card strong { font-size: 22px; }
+.drift-card p { margin: 0; font-size: 13px; color: var(--ink-2); line-height: 1.45; }
+.drift-card.good strong { color: var(--ink); }
+.drift-card.mid strong, .drift-card.high strong { color: var(--accent-ink); }
+.gear-pick { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.gear-pick svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+.gear-pick select { flex: 1; max-width: 280px; }
+.compare-with { margin-top: 4px; font-size: 12px; }
+.compare-panel { margin: 18px 0; padding: 14px; border: 1px solid var(--ink); border-radius: 14px; }
+.compare-panel h3 { margin: 0; font-size: 15px; }
+.gap-chart { width: 100%; height: auto; display: block; margin: 8px 0; }
+.gap-line { fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linejoin: round; }
+.gap-side { font-family: var(--mono); font-size: 10px; fill: var(--faint); }
+.compare-table td.faster { color: var(--accent-ink); font-weight: 600; }
+.records-report { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.records-report button { display: inline-flex; align-items: center; gap: 6px; }
+.records-report svg { width: 14px; height: 14px; fill: none; stroke: var(--accent); stroke-width: 2; }
+.steps-line { display: flex; gap: 6px; align-items: center; margin-top: 3px; font-family: var(--mono); font-size: 11.5px; color: var(--muted); white-space: normal; }
+.steps-line svg { width: 12px; height: 12px; flex: none; fill: none; stroke: var(--accent); stroke-width: 2; }
+.steps-kept { grid-column: 1 / -1; margin: 2px 0 6px; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.load-pills { display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 0 12px; }
+.load-pills span { display: grid; padding: 8px 14px; border: 1px solid var(--line); border-radius: 12px; min-width: 110px; }
+.load-pills small { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.load-pills strong { font-size: 22px; }
+.load-pills span.low strong { color: var(--accent-ink); }
+.load-svg { width: 100%; height: auto; }
+.load-bar { fill: #d9d9d6; }
+.fitness-line { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; }
+.fatigue-line { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-dasharray: 5 4; }
+.legend-bar { display: inline-block; width: 10px; height: 10px; background: #d9d9d6; margin: 0 4px 0 0; vertical-align: -1px; }
+.legend-line.dashed { background: repeating-linear-gradient(90deg, var(--ink) 0 5px, transparent 5px 8px) !important; height: 2px !important; }
+.load-warning { display: flex; gap: 8px; align-items: center; color: var(--warning); font-size: 13px; }
+.load-warning svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
+.load-table tr.rise td { background: var(--accent-soft); }
+.routes-canvas { display: block; width: 100%; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+.map-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+#heatmap-panel h2 { display: flex; align-items: center; gap: 8px; }
+#heatmap-panel h2 svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+.inbox-status { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 15px; margin: 4px 0; }
+.inbox-status code { font-family: var(--mono); font-size: 13px; background: var(--wash); padding: 2px 8px; border-radius: 6px; word-break: break-all; }
+.inbox-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0; }
+.inbox-actions svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.inbox-form { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-top: 8px; }
+.inbox-form label { display: grid; gap: 4px; flex: 1 1 320px; font-size: 13px; color: var(--muted); }
+.inbox-form input { font-family: var(--mono); font-size: 13px; }
+.inbox-errors { margin: 8px 0; font-size: 13px; }
+.sidebar-note .link-button { margin-top: 6px; font-size: 12px; }
+.gear-table td small { display: block; color: var(--muted); font-size: 12px; }
+.gear-table tr.retired td { color: var(--faint); }
+.gear-bar { display: block; height: 5px; width: 120px; background: var(--wash); border-radius: 3px; margin-top: 5px; overflow: hidden; }
+.gear-bar i { display: block; height: 100%; background: var(--ink); }
+.gear-bar.near i { background: var(--accent); }
+.gear-bar.over i { background: var(--warning); }
+.gear-warn { display: block; color: var(--warning); font-size: 12px; margin-top: 3px; }
+.gear-actions { text-align: right; }
+.gear-form { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 14px; }
+@media (max-width: 650px) {
+  .drift-card { grid-template-columns: 1fr; gap: 6px; }
+  .gear-bar { width: 80px; }
+}
+#load-panel > .legend, #efficiency-panel > .legend { display: flex; flex-wrap: wrap; white-space: normal; row-gap: 4px; }
+#inbox-panel p, #inbox-panel code, #inbox-panel li { overflow-wrap: anywhere; }

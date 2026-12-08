@@ -8,6 +8,8 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from typing import Any
 
+from .context import steps_text
+from .load import training_load
 from .training import local_day
 
 MAX_WEEKS = 26
@@ -27,6 +29,10 @@ HEADINGS: dict[str, dict[str, Any]] = {
            "cols_recent": ["Date", "Sport", "Minutes", "km", "Avg HR", "Pace /km", "Ascent m", "Effort 1-10", "Note"],
            "status": {"done": "done", "different": "different", "missed": "missed", "upcoming": "upcoming"},
            "unplanned": "Workouts not in the plan", "sports": {},
+           "load": "Training load",
+           "load_line": "Fitness {fitness}, fatigue {fatigue}, form {form} (basis: {basis}; {with_load} of {workouts} workouts have a load).",
+           "cols_load": ["Week from", "Load", "Avg of 4 weeks before", "Change %", "Sharp rise"], "yes": "yes",
+           "gear": "Gear", "cols_gear": ["Name", "Kind", "km", "Limit km", "Used %", "Last used"],
            "note": "Summaries only: no samples, GPS or device identifiers."},
     "it": {"title": "Il mio contesto di allenamento (FIT Studio)", "generated": "Generato", "intro":
            "Dati di allenamento esportati da FIT Studio perché tu li legga. I valori mancanti sono sconosciuti, non zero. "
@@ -41,6 +47,11 @@ HEADINGS: dict[str, dict[str, Any]] = {
            "cols_recent": ["Data", "Sport", "Minuti", "km", "FC media", "Passo /km", "Dislivello m", "Fatica 1-10", "Nota"],
            "status": {"done": "fatto", "different": "diverso", "missed": "saltato", "upcoming": "in programma"},
            "unplanned": "Allenamenti fuori piano",
+           "load": "Carico di allenamento",
+           "load_line": ("Forma fisica {fitness}, fatica {fatigue}, forma del giorno {form} "
+                         "(base: {basis}; {with_load} allenamenti su {workouts} hanno un carico)."),
+           "cols_load": ["Settimana dal", "Carico", "Media 4 settimane prima", "Variazione %", "Aumento brusco"], "yes": "sì",
+           "gear": "Attrezzatura", "cols_gear": ["Nome", "Tipo", "km", "Limite km", "Usato %", "Ultimo uso"],
            "sports": {"running": "corsa", "cycling": "ciclismo", "swimming": "nuoto", "walking": "camminata",
                       "hiking": "escursione", "strength": "forza", "other": "altro", "unknown": "sconosciuto"},
            "note": "Solo riepiloghi: niente campioni, GPS o identificativi dei dispositivi."},
@@ -74,7 +85,12 @@ def build_pack(store, context, training, diary, weeks: int = 8, today: date | No
             break
     adherence = training.adherence(today=today)
     adherence["sessions"] = [s for s in adherence["sessions"] if s["planned"]["date"] >= since.isoformat()]
+    basis = "hr" if store.setting("max_hr") else "effort"
+    load = training_load(store, 3, basis, today=today, zone=training.zone)
+    load = {"basis": basis, "current": load["current"], "coverage": load["coverage"], "weeks": load["weeks"][-6:]}
+    gear = [g for g in store.gear_list() if not g["retired"]]
     return {"generated_at": datetime.now().astimezone().isoformat(timespec="minutes"), "weeks": weeks,
+            "load": load, "gear": gear,
             "goal": context.current("goal"), "plan": context.current("plan"), "adherence": adherence,
             "weekly": training.weekly(weeks, today=today), "recent_sessions": recent,
             "diary": diary.questions(True), "note": "Summaries only: no samples, GPS or device identifiers."}
@@ -117,14 +133,16 @@ def to_markdown(pack: dict, lang: str = "en") -> str:
             if workout:
                 actual = " · ".join(filter(None, [f"{_number(workout.get('minutes'))} min" if workout.get("minutes") is not None else None,
                                                   f"{round(workout['dist_m'] / 1000, 1)} km" if workout.get("dist_m") else None]))
-            rows.append([planned["date"], sport(planned["sport"]), f"{planned['minutes']} min", planned.get("description"),
+            described = " — ".join(filter(None, [planned.get("description"), steps_text(planned.get("steps") or [])]))
+            rows.append([planned["date"], sport(planned["sport"]), f"{planned['minutes']} min", described,
                          h["status"].get(entry["status"], entry["status"]), actual])
         out += [_table(h["cols_plan"], rows), ""]
         if adherence.get("unplanned"):
             out += [f"{h['unplanned']}: " + ", ".join(f"{w['start'][:10]} {sport(w['sport'])}" for w in adherence["unplanned"]), ""]
     elif plan:
         out += [f"## {h['plan'].format(v=plan['version'])}", ""]
-        out += [_table(h["cols_plan"][:4], [[s["date"], sport(s["sport"]), f"{s['minutes']} min", s.get("description")]
+        out += [_table(h["cols_plan"][:4], [[s["date"], sport(s["sport"]), f"{s['minutes']} min",
+                                            " — ".join(filter(None, [s.get("description"), steps_text(s.get("steps") or [])]))]
                                            for s in plan["content"].get("sessions", [])]), ""]
     else:
         out += [f"## {h['plan'].format(v=0)}", "", h["no_plan"], ""]
@@ -133,6 +151,16 @@ def to_markdown(pack: dict, lang: str = "en") -> str:
         weeks = weeks[1:]  # leave out the empty weeks before anything happened
     out += [f"## {h['weeks']}", "", _table(h["cols_week"], [[w["week_start"], w["sessions"], _number(w["minutes"]),
             w.get("planned_minutes"), w["dist_km"], _number(w.get("longest_minutes")), w.get("rpe_load")] for w in weeks]), ""]
+    load = pack.get("load")
+    if load and load.get("current") and load["coverage"]["with_load"]:
+        current = load["current"]
+        out += [f"## {h['load']}", "", h["load_line"].format(fitness=current["fitness"], fatigue=current["fatigue"],
+                form=current["form"], basis=load["basis"], **load["coverage"]), "",
+                _table(h["cols_load"], [[w["week_start"], w["load"], w["previous_4_weeks_avg"], w["change_pct"],
+                       h["yes"] if w["sharp_rise"] else ""] for w in load["weeks"]]), ""]
+    if pack.get("gear"):
+        out += [f"## {h['gear']}", "", _table(h["cols_gear"], [[g["name"], g["kind"], g["km"], g["limit_km"], g["limit_pct"],
+                (g["last_used"] or "")[:10]] for g in pack["gear"]]), ""]
     out += [f"## {h['recent']}", "", _table(h["cols_recent"], [[r["date"], sport(r["sport"]), r["minutes"], r["km"], r["fc_avg"],
             r["pace"], r["ascent_m"], r.get("rpe"), r.get("note")] for r in pack["recent_sessions"]]), ""]
     out.append(f"## {h['diary']}")

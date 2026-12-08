@@ -108,12 +108,41 @@ MIGRATIONS = [
                method      INTEGER NOT NULL,
                bests       TEXT NOT NULL)""",
     ],
+    [
+        # Shoes, bikes and other gear, and which one each workout used (at most one).
+        # default_for: a plan sport name ("running", "cycling"...) whose new imports get this gear.
+        """CREATE TABLE gear (
+               id           TEXT PRIMARY KEY,
+               name         TEXT NOT NULL,
+               kind         TEXT NOT NULL CHECK (kind IN ('shoes', 'bike', 'other')),
+               default_for  TEXT,
+               limit_km     REAL CHECK (limit_km IS NULL OR limit_km > 0),
+               start_km     REAL NOT NULL DEFAULT 0 CHECK (start_km >= 0),
+               retired      INTEGER NOT NULL DEFAULT 0 CHECK (retired IN (0, 1)),
+               notes        TEXT NOT NULL DEFAULT '',
+               created_at   TEXT NOT NULL)""",
+        """CREATE TABLE workout_gear (
+               workout_id  TEXT PRIMARY KEY REFERENCES workouts(id) ON DELETE CASCADE,
+               gear_id     TEXT NOT NULL REFERENCES gear(id) ON DELETE CASCADE)""",
+        "CREATE INDEX workout_gear_by_gear ON workout_gear(gear_id)",
+        # Files already read from the watched folder, so a restart does not read them all again.
+        """CREATE TABLE watched_files (
+               path      TEXT PRIMARY KEY,
+               size      INTEGER NOT NULL,
+               mtime_ns  INTEGER NOT NULL,
+               outcome   TEXT NOT NULL,
+               seen_at   TEXT NOT NULL)""",
+    ],
 ]
 MAX_NOTE_CHARS = 1000
 ACTIVITY_ROWS = 1000
 SCHEMA_VERSION = len(MIGRATIONS)
 MAX_WORKOUTS = 20_000
 DATABASE_NAME = "library.sqlite3"
+
+
+class GearProblem(ValueError):
+    """Raised when gear details are not valid."""
 
 
 class FeelProblem(ValueError):
@@ -247,12 +276,138 @@ class LibraryStore:
                                   (workout_id,)).fetchone()
         return dict(row) if row else {}
 
-    def workouts_without_bests(self, method: int, sports: list[str]) -> list[str]:
+    # -- Watched folder memory ------------------------------------------------
+
+    def watched(self, paths: list[str]) -> dict[str, tuple[int, int]]:
+        if not paths:
+            return {}
+        result = {}
         with self.lock:
-            rows = self.db.execute(f"""SELECT w.id FROM workouts w LEFT JOIN workout_bests b ON b.workout_id = w.id
-                                       WHERE w.sport IN ({','.join('?' * len(sports))})
-                                       AND (b.workout_id IS NULL OR b.method != ?) ORDER BY w.ts""",
-                                   [*sports, method]).fetchall()
+            for start in range(0, len(paths), 500):
+                chunk = paths[start:start + 500]
+                for row in self.db.execute(f"SELECT path, size, mtime_ns FROM watched_files WHERE path IN ({','.join('?' * len(chunk))})", chunk):
+                    result[row[0]] = (row[1], row[2])
+        return result
+
+    def mark_watched(self, path: str, size: int, mtime_ns: int, outcome: str):
+        with self.lock, self.transaction():
+            self.db.execute("""INSERT INTO watched_files(path, size, mtime_ns, outcome, seen_at) VALUES (?,?,?,?,?)
+                               ON CONFLICT(path) DO UPDATE SET size=excluded.size, mtime_ns=excluded.mtime_ns,
+                               outcome=excluded.outcome, seen_at=excluded.seen_at""", (path, size, mtime_ns, outcome[:300], now()))
+
+    def forget_watched(self):
+        with self.lock, self.transaction():
+            self.db.execute("DELETE FROM watched_files")
+
+    # -- Gear ------------------------------------------------------------------
+
+    def gear_list(self) -> list[dict]:
+        with self.lock, self.reading():
+            rows = self.db.execute("""SELECT g.*, count(wg.workout_id) AS sessions,
+                                        coalesce(sum(json_extract(w.summary, '$.session.dist_m')), 0) AS dist_m,
+                                        coalesce(sum(coalesce(json_extract(w.summary, '$.session.dur_s'),
+                                                              json_extract(w.summary, '$.session.elapsed_s'))), 0) AS dur_s,
+                                        max(w.ts) AS last_used, min(w.ts) AS first_used
+                                      FROM gear g LEFT JOIN workout_gear wg ON wg.gear_id = g.id
+                                      LEFT JOIN workouts w ON w.id = wg.workout_id
+                                      GROUP BY g.id ORDER BY g.retired, g.created_at""").fetchall()
+        result = []
+        for row in rows:
+            item = dict(row)
+            item["retired"] = bool(item["retired"])
+            item["km"] = round(item["start_km"] + item.pop("dist_m") / 1000, 1)
+            item["hours"] = round(item.pop("dur_s") / 3600, 1)
+            item["limit_pct"] = round(item["km"] / item["limit_km"] * 100) if item["limit_km"] else None
+            result.append(item)
+        return result
+
+    def save_gear(self, gear_id: str | None, fields: dict) -> dict:
+        name = fields.get("name")
+        if not isinstance(name, str) or not name.strip() or len(name.strip()) > 80:
+            raise GearProblem("Give the gear a name of up to 80 characters.")
+        kind = fields.get("kind", "shoes")
+        if kind not in {"shoes", "bike", "other"}:
+            raise GearProblem("Kind must be shoes, bike or other.")
+        default_for = fields.get("default_for") or None
+        if default_for is not None and default_for not in {"running", "cycling", "walking", "swimming", "strength", "other"}:
+            raise GearProblem("Unknown sport for new workouts.")
+        numbers: dict[str, float | None] = {}
+        for key, low, high in [("limit_km", 1, 100_000), ("start_km", 0, 100_000)]:
+            value = fields.get(key)
+            if value in (None, "") and key == "limit_km":  # no replacement limit
+                numbers[key] = None
+                continue
+            value = 0 if value in (None, "") else value
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not low <= value <= high:
+                raise GearProblem(f"{'Limit' if key == 'limit_km' else 'Starting distance'} must be between {low} and {high:,} km.")
+            numbers[key] = float(value)
+        retired = fields.get("retired", False)
+        notes = fields.get("notes", "") or ""
+        if not isinstance(retired, bool) or not isinstance(notes, str) or len(notes) > 500:
+            raise GearProblem("Invalid gear details.")
+        with self.lock, self.transaction():
+            if default_for and not retired:  # one default per sport
+                self.db.execute("UPDATE gear SET default_for=NULL WHERE default_for=? AND id IS NOT ?", (default_for, gear_id))
+            if gear_id is None:
+                gear_id = uuid.uuid4().hex[:12]
+                self.db.execute("""INSERT INTO gear(id, name, kind, default_for, limit_km, start_km, retired, notes, created_at)
+                                   VALUES (?,?,?,?,?,?,?,?,?)""",
+                                (gear_id, name.strip(), kind, None if retired else default_for, numbers["limit_km"],
+                                 numbers["start_km"], int(retired), notes.strip(), now()))
+            else:
+                cursor = self.db.execute("""UPDATE gear SET name=?, kind=?, default_for=?, limit_km=?, start_km=?, retired=?, notes=?
+                                            WHERE id=?""", (name.strip(), kind, None if retired else default_for, numbers["limit_km"],
+                                                            numbers["start_km"], int(retired), notes.strip(), gear_id))
+                if not cursor.rowcount:
+                    return {}
+        return next(item for item in self.gear_list() if item["id"] == gear_id)
+
+    def delete_gear(self, gear_id: str) -> bool:
+        with self.lock, self.transaction():
+            return bool(self.db.execute("DELETE FROM gear WHERE id=?", (gear_id,)).rowcount)
+
+    def set_workout_gear(self, workout_id: str, gear_id: str | None) -> bool | None:
+        """None: unknown workout; False: unknown gear; True: saved."""
+        with self.lock, self.transaction():
+            if self.db.execute("SELECT 1 FROM workouts WHERE id=?", (workout_id,)).fetchone() is None:
+                return None
+            if gear_id is None:
+                self.db.execute("DELETE FROM workout_gear WHERE workout_id=?", (workout_id,))
+                return True
+            if self.db.execute("SELECT 1 FROM gear WHERE id=?", (gear_id,)).fetchone() is None:
+                return False
+            self.db.execute("""INSERT INTO workout_gear(workout_id, gear_id) VALUES (?,?)
+                               ON CONFLICT(workout_id) DO UPDATE SET gear_id=excluded.gear_id""", (workout_id, gear_id))
+        return True
+
+    def workout_gear(self, workout_id: str) -> str | None:
+        with self.lock:
+            row = self.db.execute("SELECT gear_id FROM workout_gear WHERE workout_id=?", (workout_id,)).fetchone()
+        return row[0] if row else None
+
+    def assign_default_gear(self, workout_ids: list[str], aliases: dict[str, set[str]]) -> int:
+        """Give newly imported workouts the default gear of their sport, when one is set."""
+        if not workout_ids:
+            return 0
+        with self.lock, self.transaction():
+            defaults = {row[0]: row[1] for row in self.db.execute("SELECT default_for, id FROM gear WHERE default_for IS NOT NULL AND retired=0")}
+            if not defaults:
+                return 0
+            count = 0
+            for start in range(0, len(workout_ids), 500):
+                chunk = workout_ids[start:start + 500]
+                for workout_id, sport in self.db.execute(
+                        f"SELECT id, sport FROM workouts WHERE id IN ({','.join('?' * len(chunk))})", chunk).fetchall():
+                    gear = next((gid for planned, gid in defaults.items() if sport == planned or sport in aliases.get(planned, set())), None)
+                    if gear:
+                        count += self.db.execute("INSERT OR IGNORE INTO workout_gear(workout_id, gear_id) VALUES (?,?)",
+                                                 (workout_id, gear)).rowcount
+        return count
+
+    def workouts_without_bests(self, method: int) -> list[str]:
+        with self.lock:
+            rows = self.db.execute("""SELECT w.id FROM workouts w LEFT JOIN workout_bests b ON b.workout_id = w.id
+                                      WHERE b.workout_id IS NULL OR b.method != ? ORDER BY w.ts""", (method,)).fetchall()
         return [row[0] for row in rows]
 
     def save_bests(self, rows: list[tuple[str, int, dict]]):
@@ -261,10 +416,17 @@ class LibraryStore:
                                    ON CONFLICT(workout_id) DO UPDATE SET method=excluded.method, bests=excluded.bests""",
                                 [(workout_id, method, _dumps(bests)) for workout_id, method, bests in rows])
 
-    def cached_bests(self, method: int) -> list[dict]:
+    def cached_bests(self, method: int, ids: list[str] | None = None) -> list[dict]:
+        where = "b.method = ?"
+        params_list: list[object] = [method]
+        if ids is not None:
+            if not ids:
+                return []
+            where += f" AND w.id IN ({','.join('?' * len(ids))})"
+            params_list += ids
         with self.lock:
-            rows = self.db.execute("""SELECT w.id, w.ts, w.sport, b.bests FROM workout_bests b JOIN workouts w ON w.id = b.workout_id
-                                      WHERE b.method = ? ORDER BY w.ts""", (method,)).fetchall()
+            rows = self.db.execute(f"""SELECT w.id, w.ts, w.sport, b.bests FROM workout_bests b JOIN workouts w ON w.id = b.workout_id
+                                       WHERE {where} ORDER BY w.ts""", params_list).fetchall()
         return [{"id": row[0], "ts": row[1], "sport": row[2], "bests": json.loads(row[3])} for row in rows]
 
     def add(self, workouts: list[dict], source: tuple[str, str, bytes] | None = None) -> dict:
@@ -317,7 +479,8 @@ class LibraryStore:
         if until is not None:
             where.append("w.ts < ?")
             params.append((until + timedelta(days=2)).isoformat())
-        sql = ("SELECT w.summary, f.rpe, f.note FROM workouts w LEFT JOIN workout_feel f ON f.workout_id = w.id"
+        sql = ("SELECT w.summary, f.rpe, f.note, g.gear_id FROM workouts w LEFT JOIN workout_feel f ON f.workout_id = w.id"
+               " LEFT JOIN workout_gear g ON g.workout_id = w.id"
                + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY w.ts DESC, w.id")
         with self.lock:
             rows = self.db.execute(sql, params).fetchall()
@@ -326,6 +489,8 @@ class LibraryStore:
             item = json.loads(row[0])
             if row[1] is not None or row[2]:
                 item["feel"] = {"rpe": row[1], "note": row[2]}
+            if row[3]:
+                item["gear_id"] = row[3]
             result.append(item)
         return result
 
