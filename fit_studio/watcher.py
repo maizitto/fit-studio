@@ -3,7 +3,8 @@
 A small polling loop with no extra dependency: every few seconds it lists the folder
 (and its subfolders), skips files it has already read and files still being written,
 and imports the rest exactly like a dashboard upload. Which files were read is kept in the
-library, so a restart does not read them all again; a file that changes is read again.
+library, so a restart does not read them all again; a file that changes is read again, and
+a file that failed is tried once more after an hour.
 ZIP archives (a Strava or Apple Health export) and an unzipped Apple Health export folder
 are imported too. Files are never moved or deleted. Re-importing is harmless, because
 workout ids are derived from content.
@@ -13,6 +14,7 @@ from __future__ import annotations
 from typing import Any
 
 import threading
+from datetime import datetime, timezone
 from pathlib import Path
 
 from . import applehealth
@@ -26,6 +28,10 @@ MAX_ARCHIVE_BYTES = 8 * 1024 * 1024 * 1024
 MAX_FILES = 5000
 MAX_ENTRIES = 50_000
 SETTLE_SECONDS = 2.0
+# A file that failed is read once more after this long, even if unchanged: a file may be listed
+# before all of it is on this computer (for example while a cloud folder downloads it). If it
+# fails again it is marked "error_final" and left alone until it changes.
+ERROR_RETRY_SECONDS = 3600
 
 
 def check_folder(text: str, data_dir: Path) -> Path:
@@ -103,11 +109,15 @@ class FolderWatcher:
         for path, stat in found:
             signature = (stat.st_size, stat.st_mtime_ns)
             key = str(path)
-            if self.seen.get(key) == signature or remembered.get(key) == signature or time.time() - stat.st_mtime < settle:
+            known = remembered.get(key)
+            retry = bool(known and known[:2] == signature and known[2] == "error" and _age(known[3]) > ERROR_RETRY_SECONDS)
+            if time.time() - stat.st_mtime < settle or (not retry and (
+                    self.seen.get(key) == signature or (known and known[:2] == signature))):
                 continue
             self.seen[key] = signature
             outcome = self._import(path, stat.st_size)
-            self.store.mark_watched(key, stat.st_size, stat.st_mtime_ns, outcome["status"])
+            status = "error_final" if retry and outcome["status"] == "error" else outcome["status"]
+            self.store.mark_watched(key, stat.st_size, stat.st_mtime_ns, status)
             added += len(outcome["added"])
         self.state["last_scan"] = now()
         return added
@@ -150,3 +160,11 @@ class FolderWatcher:
 
     def _error(self, name: str, message: str):
         self.state["errors"] = ([{"file": name, "message": message[:300], "at": now()}] + self.state["errors"])[:10]
+
+
+def _age(stamp: str) -> float:
+    """Seconds since a stored ISO time; infinite when it cannot be read."""
+    try:
+        return (datetime.now(timezone.utc) - datetime.fromisoformat(stamp.replace("Z", "+00:00"))).total_seconds()
+    except (AttributeError, ValueError):
+        return float("inf")

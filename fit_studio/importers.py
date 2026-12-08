@@ -28,7 +28,8 @@ SPORTS = {"run": "running", "corsa": "running", "bike": "cycling", "riding": "cy
           "walk": "walking", "camminata": "walking", "ride": "cycling", "virtual_ride": "cycling",
           "e-bike_ride": "cycling", "mountain_bike_ride": "mountain_biking", "gravel_ride": "cycling",
           "trail_run": "trail_running", "virtual_run": "running", "hike": "hiking",
-          "weight_training": "strength_training", "biking": "cycling"}
+          "weight_training": "strength_training", "biking": "cycling",
+          "53": "diving"}  # FIT sport 53, newer than the fitparse profile
 # Formats whose coordinates are already in degrees (FIT stores semicircles).
 DEGREE_FORMATS = {"gpx", "tcx", "apple_health"}
 
@@ -199,6 +200,62 @@ def finish(workout, filename, digest, source_format):
     return normalize_splits(workout)
 
 
+SWIM_QUALITY = {"swim_rows_are": "recorded laps with distance; rest laps (no distance) are not sets",
+                "rest_basis": "clock time from the end of a set to the start of the next; last_or_unknown=null",
+                "swolf_basis": "mean of time + strokes over the set's active lengths, else from the lap totals"}
+
+
+def swim_sets(laps: list, lengths: list) -> list[list]:
+    """Pool sets from recorded laps. Watches record a pause at the wall as a lap with no distance:
+    it is not a set, its time is the rest after the previous set. SWOLF (seconds + strokes per
+    length) is averaged over the set's own active lengths; idle lengths never count."""
+    by_index = {l.get("message_index"): l for l in lengths if isinstance(l, dict) and isinstance(l.get("message_index"), int)}
+    sets = [lap for lap in laps if finite(lap.get("total_distance")) != 0]
+    rows = []
+    for i, lap in enumerate(sets):
+        seconds = finite(lap.get("total_timer_time"))
+        dist = finite(lap.get("total_distance"))
+        count = first(finite(lap.get("num_active_lengths")), finite(lap.get("num_lengths")))
+        strokes = first(finite(lap.get("total_cycles")), finite(lap.get("total_strokes")))
+        lap_speed = first(finite(lap.get("enhanced_avg_speed")), finite(lap.get("avg_speed")))
+        if lap_speed is None and seconds and dist is not None:
+            lap_speed = dist / seconds
+        start = parse_time(lap.get("start_time"))
+        elapsed = finite(lap.get("total_elapsed_time"))
+        end = parse_time(lap.get("timestamp")) or (start + timedelta(seconds=elapsed) if start and elapsed is not None else None)
+        next_start = parse_time(sets[i + 1].get("start_time")) if i + 1 < len(sets) else None
+        rest = number(max(0, (next_start - end).total_seconds())) if end and next_start else None
+        swolf = None
+        first_length, total = lap.get("first_length_index"), finite(lap.get("num_lengths"))
+        if isinstance(first_length, int) and total:
+            own = [length for k in range(int(total)) if (length := by_index.get(first_length + k))
+                   and length.get("length_type") == "active"]
+            scores = [finite(l.get("total_timer_time")) for l in own], [finite(l.get("total_strokes")) for l in own]
+            if own and all(v is not None for v in scores[0] + scores[1]):
+                swolf = number(sum(t + k for t, k in zip(*scores)) / len(own), 0)
+        if swolf is None and count and seconds is not None and strokes is not None:
+            swolf = number((seconds + strokes) / count, 0)
+        rows.append([i + 1, number(dist), number(count, 0), lap.get("swim_stroke"), number(seconds), pace(lap_speed, 100),
+                     number(lap.get("avg_heart_rate")), number(strokes, 0), swolf, number(lap.get("total_calories")), rest])
+    return rows
+
+
+def refresh_swim_sets(workout: dict) -> bool:
+    """Rebuild a stored swim's sets from its kept laps and lengths. True when they changed."""
+    source = workout.get("source_data")
+    if workout.get("sport") != "swimming" or not isinstance(source, dict) or not isinstance(source.get("lap"), list):
+        return False
+    laps = [lap for lap in source["lap"] if isinstance(lap, dict)]
+    lengths = [l for l in source.get("length") or [] if isinstance(l, dict)]
+    rows = swim_sets(laps, lengths)
+    if rows == workout.get("swim_sets"):
+        return False
+    workout["swim_sets"] = rows
+    workout["swim_set_fields"] = list(SWIM_FIELDS)
+    workout.setdefault("quality", {}).update(SWIM_QUALITY)
+    return True
+
+
 def from_messages(session, laps, records, lengths, filename, digest, source_format, events=None):
     """Read source summaries directly; do not replace missing data with zero."""
     sport = normalized_sport(session.get("sport"))
@@ -228,25 +285,8 @@ def from_messages(session, laps, records, lengths, filename, digest, source_form
     if swim:
         out["swim_pool_m"] = number(session.get("pool_length"))
         out["swim_set_fields"] = list(SWIM_FIELDS)
-        out["swim_sets"] = []
-        for i, lap in enumerate(laps):
-            seconds = finite(lap.get("total_timer_time"))
-            dist = finite(lap.get("total_distance"))
-            count = first(finite(lap.get("num_active_lengths")), finite(lap.get("num_lengths")))
-            strokes = first(finite(lap.get("total_cycles")), finite(lap.get("total_strokes")))
-            lap_speed = first(finite(lap.get("enhanced_avg_speed")), finite(lap.get("avg_speed")))
-            if lap_speed is None and seconds and dist is not None:
-                lap_speed = dist / seconds
-            # This is the recorded clock gap, not an inferred recovery purpose.
-            end = parse_time(lap.get("timestamp"))
-            next_start = parse_time(laps[i + 1].get("start_time")) if i + 1 < len(laps) else None
-            rest = number(max(0, (next_start - end).total_seconds())) if end and next_start else None
-            swolf = number((seconds + strokes) / count, 0) if count and seconds is not None and strokes is not None else None
-            out["swim_sets"].append([i + 1, number(dist), number(count, 0), lap.get("swim_stroke"),
-                number(seconds), pace(lap_speed, 100), number(lap.get("avg_heart_rate")), number(strokes, 0),
-                swolf, number(lap.get("total_calories")), rest])
-        out["quality"]["swim_rows_are"] = "recorded FIT/JSON laps, not inferred prescribed sets"
-        out["quality"]["rest_basis"] = "clock_gap_between_recorded_laps; last_or_unknown=null"
+        out["swim_sets"] = swim_sets(laps, lengths)
+        out["quality"].update(SWIM_QUALITY)
         if lengths:
             out["swim_lengths"] = {"observed": len(lengths), "active": sum(l.get("length_type") == "active" for l in lengths),
                                    "idle": sum(l.get("length_type") == "idle" for l in lengths)}
@@ -341,7 +381,12 @@ def message_groups(data, filename, digest, source_format):
             own_records = [r for r in records if in_session(r)]
             own_lengths = [l for l in lengths if in_session(l)]
             own_events = [event for event in events if in_session(event)]
-        result.append(from_messages(session, own_laps, own_records, own_lengths, filename, digest, source_format, own_events))
+        workout = from_messages(session, own_laps, own_records, own_lengths, filename, digest, source_format, own_events)
+        if len(sessions) == 1:  # workout steps belong to the file; keep them for a single session only
+            for key in ["workout", "workout_step"]:
+                if isinstance(data.get(key), list) and data[key] and all(isinstance(v, dict) for v in data[key]):
+                    workout["source_data"][key] = clean(data[key][:200])
+        result.append(workout)
     return result
 
 
@@ -398,6 +443,10 @@ def parse_upload(data: bytes, filename: str, sport_hint: str | None = None):
             workout["provenance"].update({"file": PurePosixPath(filename.replace("\\", "/")).name, "source_sha256": digest,
                                           "compressed": "gzip"})
         return parsed
+    if suffix == ".fit" and data.lstrip()[:1] == b"<":
+        # GPX or TCX text under a .fit name (a renamed or mislabelled file): read what the file is.
+        head = data[:2000].lower()
+        suffix = ".tcx" if b"<trainingcenterdatabase" in head else ".gpx" if b"<gpx" in head else suffix
     if suffix in {".gpx", ".tcx"}:
         from .formats import parse_gpx, parse_tcx
         hint = normalized_sport(sport_hint) if sport_hint else None
@@ -405,7 +454,8 @@ def parse_upload(data: bytes, filename: str, sport_hint: str | None = None):
     if suffix == ".fit":
         try:
             fit = fitparse.FitFile(io.BytesIO(data), check_crc=True)
-            messages = {key: [m.get_values() for m in fit.get_messages(key)] for key in ["session", "lap", "record", "length", "event"]}
+            keys = ["session", "lap", "record", "length", "event", "workout", "workout_step"]
+            messages = {key: [m.get_values() for m in fit.get_messages(key)] for key in keys}
             return message_groups(messages, filename, digest, "fit")
         except ImportProblem:
             raise

@@ -8,8 +8,11 @@
   Efficiency is speed (runs) or power (rides) divided by heart rate in each half;
   decoupling is how much lower the second half's efficiency is, in percent. Under 5% is
   usually read as a well-paced, aerobically steady effort. Hills, heat, stops and intervals
-  change it: it is meaningful on steady sessions only, so it is not given when the two halves'
-  average speed (or power) differ by more than 10% (intervals, a tempo finish, a progression).
+  change it: it is meaningful on steady sessions only. For every run and ride the result says
+  whether it is valid and, when not, why: no heart rate, no speed or power, under 40 minutes,
+  too little data in a half, a structured session, or halves whose average speed (or power)
+  differ by more than 10% (intervals, a tempo finish, a progression). The percentage is given
+  only when valid.
 * Route outline: at most 200 GPS points, for the route map. Never sent to assistants.
 """
 from __future__ import annotations
@@ -101,21 +104,26 @@ def _hold(points: list[tuple[float, float]], t: float) -> float | None:
     return points[found][1]
 
 
-def decoupling(workout: dict, fields=None, rows=None, heart=None) -> dict | None:
+def _invalid(basis: str, *reasons: str, **extra) -> dict:
+    return {"valid": False, "reasons": list(reasons), "basis": basis, **extra}
+
+
+def decoupling(workout: dict, fields=None, rows=None, heart=None, structured: bool = False) -> dict | None:
+    """Aerobic decoupling for runs and rides (None for other sports), with valid and reasons."""
     sport = workout.get("sport")
     if sport not in RUNNING and sport not in CYCLING:
         return None
+    basis = "power" if sport in CYCLING else "speed"
     if fields is None:
         fields, rows = _rows(workout)
         heart, _ = clean_heart_rate(fields, rows or [])
     rows = rows or []
     if not heart or len(rows) < 2:
-        return None
+        return _invalid(basis, "no_heart_rate")
     ti = fields.index("t_s")
-    basis = "power" if sport in CYCLING else "speed"
     if basis == "power":
         if "power_w" not in fields:
-            return None
+            return _invalid(basis, "no_power")
         pi = fields.index("power_w")
         output = [(row[ti], row[pi]) for row in rows if valid(row[pi]) and row[pi] >= 0]
     else:
@@ -126,7 +134,7 @@ def decoupling(workout: dict, fields=None, rows=None, heart=None) -> dict | None
             dist = [(row[ti], row[di]) for row in rows if valid(row[di])]
             output = [(a[0], (b[1] - a[1]) / (b[0] - a[0])) for a, b in zip(dist, dist[1:]) if b[0] > a[0] and b[1] >= a[1]]
     if len(output) < 2:
-        return None
+        return _invalid(basis, "no_power" if basis == "power" else "no_speed")
     active = _active(workout)
     # Active, moving intervals with both values, as (start, end, output, bpm).
     spans = []
@@ -143,7 +151,7 @@ def decoupling(workout: dict, fields=None, rows=None, heart=None) -> dict | None
     total = sum(span for span, _, _ in spans)
     analysed_total = total - DRIFT_WARMUP_S
     if total < DRIFT_MIN_S or analysed_total <= 0:
-        return None
+        return _invalid(basis, "under_40_minutes", moving_minutes=round(total / 60))
     halves: list[list[float]] = [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]  # seconds, output x s, bpm x s
     clock = 0.0
     for span, value, bpm in spans:
@@ -157,14 +165,20 @@ def decoupling(workout: dict, fields=None, rows=None, heart=None) -> dict | None
                 halves[index][1] += value * part
                 halves[index][2] += bpm * part
     if any(h[0] < analysed_total / 2 * DRIFT_MIN_COVERAGE for h in halves):
-        return None
+        return _invalid(basis, "low_coverage")
     means = [(h[1] / h[0], h[2] / h[0]) for h in halves]
     if any(out <= 0 or bpm <= 0 for out, bpm in means):
-        return None
-    if abs(means[1][0] / means[0][0] - 1) > DRIFT_MAX_OUTPUT_CHANGE:
-        return None  # not a steady effort: decoupling would measure the change of pace, not the heart
+        return _invalid(basis, "no_power" if basis == "power" else "no_speed")
+    change = means[1][0] / means[0][0] - 1
+    reasons = []
+    if structured:
+        reasons.append("structured_session")
+    if abs(change) > DRIFT_MAX_OUTPUT_CHANGE:
+        reasons.append("not_steady")  # decoupling would measure the change of pace, not the heart
+    if reasons:
+        return _invalid(basis, *reasons, output_change_pct=round(change * 100, 1))
     first, second = means[0][0] / means[0][1], means[1][0] / means[1][1]
-    result: dict[str, Any] = {"pct": round((first - second) / first * 100, 1), "basis": basis,
+    result: dict[str, Any] = {"valid": True, "reasons": [], "pct": round((first - second) / first * 100, 1), "basis": basis,
                               "analysed_minutes": round(analysed_total / 60),
                               "first_half": {"bpm": round(means[0][1]), basis: round(means[0][0], 3 if basis == "speed" else 0)},
                               "second_half": {"bpm": round(means[1][1]), basis: round(means[1][0], 3 if basis == "speed" else 0)}}

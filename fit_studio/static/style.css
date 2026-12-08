@@ -631,7 +631,7 @@ section[id$="-view"] > .panel + .panel { margin-top: 20px; }
 .compare-with { margin-top: 4px; font-size: 12px; }
 .compare-panel { margin: 18px 20px; padding: 14px; border: 1px solid var(--ink); border-radius: 14px; }
 .compare-panel h3 { margin: 0; font-size: 15px; }
-.gap-chart { width: 100%; height: auto; display: block; margin: 8px 0; }
+.gap-chart { width: 100%; height: auto; display: block; margin: 8px 0; stroke: none; overflow: visible; }
 .gap-line { fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linejoin: round; }
 .gap-side { font-family: var(--mono); font-size: 10px; fill: var(--faint); }
 .compare-table td.faster { color: var(--accent-ink); font-weight: 600; }
@@ -753,3 +753,12 @@ select:disabled { cursor: default; color: var(--faint); }
 .answer-text { margin: 0; white-space: pre-wrap; }
 .answer-limits { margin: 10px 0 0; font-size: 14px; color: var(--muted); white-space: pre-wrap; }
 .answer-limits strong { display: block; font-family: var(--mono); font-size: 12px; font-weight: 400; }
+
+/* Decoupling not given, structured reps */
+.drift-reason { margin: 0; font-size: 14px; color: var(--muted); }
+.in-target { font-family: var(--mono); }
+.in-target.good { font-weight: 600; color: var(--ink); }
+
+/* Possible duplicates */
+.duplicate-tag { margin-left: 6px; padding: 1px 7px; border: 1px dashed var(--muted); border-radius: 999px; font-family: var(--mono); font-size: 10px; font-weight: 400; color: var(--muted); }
+.duplicate-actions { display: flex; gap: 14px; margin-top: 6px; }

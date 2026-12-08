@@ -42,7 +42,7 @@ window.afterDetail = afterDetail;
 function comparableSection(workout, data) {
   const rule = t("Same sport, earlier, distance within ±{pct}%.", { pct: integer.format(data.rule.distance_tolerance_pct) });
   if (!data.matches.length) {
-    return `<div class="compare-block"><h3>Comparable sessions</h3><p class="option-note">${escape(data.note && !data.matches.length && data.note.includes("no distance") ? data.note : t("No earlier session matches. Rule: {rule}", { rule }))}</p></div>`;
+    return `<div class="compare-block"><h3>Comparable sessions</h3><p class="option-note">${escape(data.note && !data.matches.length && data.note.includes("no distance") ? t(data.note) : t("No earlier session matches. Rule: {rule}", { rule }))}</p></div>`;
   }
   const rows = data.matches.map((m) => {
     const deltas = [paceDelta(m.pace_delta_s, workout.sport) && t("pace {value}", { value: paceDelta(m.pace_delta_s, workout.sport) }),
@@ -50,7 +50,7 @@ function comparableSection(workout, data) {
     return `<li><button class="compare-open" data-open-compare="${escape(m.id)}"><strong>${escape(formatDate(m.start, true))}</strong><span>${escape(distance(m.dist_m))} · ${escape(duration(m.dur_s))}${numeric(m.fc_avg) ? ` · ${integer.format(m.fc_avg)} bpm` : ""}</span></button>
       <small class="compare-reason">${escape(m.reason)}</small>${deltas ? `<small class="compare-delta">${escape(deltas)}</small>` : ""}<button class="link-button compare-with" data-compare-with="${escape(m.id)}">${escape(t("Compare side by side"))}</button></li>`;
   }).join("");
-  return `<div class="compare-block"><h3>Comparable sessions</h3><p class="option-note">${escape(rule)} ${escape(data.note)}</p><ul class="compare-list">${rows}</ul></div>`;
+  return `<div class="compare-block"><h3>Comparable sessions</h3><p class="option-note">${escape(rule)} ${escape(t(data.note))}</p><ul class="compare-list">${rows}</ul></div>`;
 }
 
 function diaryLinkSection(workout, questions) {

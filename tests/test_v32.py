@@ -195,6 +195,33 @@ class InboxTests(unittest.TestCase):
         self.assertEqual(FolderWatcher(store, self.inbox).scan(settle=0), 1)
         store.close()
 
+    def test_failed_files_are_tried_again_after_an_hour(self):
+        """A cloud folder can list a file before its content arrives: an unchanged file that failed is
+        read again later. A GPX saved under a .fit name is read as GPX."""
+        (self.inbox / "late.fit").write_bytes(b"not yet downloaded")
+        store = LibraryStore(self.data)
+        watcher = FolderWatcher(store, self.inbox)
+        self.assertEqual(watcher.scan(settle=0), 0)
+        self.assertEqual(watcher.scan(settle=0), 0)  # not again right away
+        self.gpx("late.fit", 3)
+        stat = (self.inbox / "late.fit").stat()  # the content arrived, but the file looks unchanged:
+        store.db.execute("UPDATE watched_files SET size=?, mtime_ns=?", (stat.st_size, stat.st_mtime_ns))
+        self.assertEqual(FolderWatcher(store, self.inbox).scan(settle=0), 0)  # failed a minute ago
+        store.db.execute("UPDATE watched_files SET seen_at='2026-01-01T00:00:00+00:00'")
+        self.assertEqual(FolderWatcher(store, self.inbox).scan(settle=0), 1)
+        self.assertEqual(store.db.execute("SELECT outcome FROM watched_files").fetchone()[0], "imported")
+        (self.inbox / "late.fit").write_bytes(b"broken for good")
+        os.utime(self.inbox / "late.fit", (time.time() - 100, time.time() - 100))
+        FolderWatcher(store, self.inbox).scan(settle=0)
+        store.db.execute("UPDATE watched_files SET seen_at='2026-01-01T00:00:00+00:00'")
+        FolderWatcher(store, self.inbox).scan(settle=0)  # the one retry
+        self.assertEqual(store.db.execute("SELECT outcome FROM watched_files").fetchone()[0], "error_final")
+        store.db.execute("UPDATE watched_files SET seen_at='2026-01-01T00:00:00+00:00'")
+        watcher = FolderWatcher(store, self.inbox)
+        watcher.scan(settle=0)
+        self.assertEqual(watcher.state["errors"], [])  # not tried again
+        store.close()
+
     def test_zip_in_folder_and_records(self):
         buffer = io.BytesIO()
         with zipfile.ZipFile(buffer, "w") as archive:
@@ -330,15 +357,23 @@ class AnalysisTests(unittest.TestCase):
         result = decoupling(drifting)
         self.assertAlmostEqual(result["pct"], 6.7, delta=0.3)
         self.assertEqual((result["first_half"]["bpm"], result["second_half"]["bpm"], result["analysed_minutes"]), (140, 150, 50))
-        self.assertIsNone(decoupling(run(T0, 30, 300)))  # too short
-        # A tempo finish is not a steady effort: no decoupling rather than a misleading number.
+        self.assertTrue(result["valid"])
+        short = decoupling(run(T0, 30, 300))
+        self.assertEqual((short["valid"], short["reasons"], short["moving_minutes"]), (False, ["under_40_minutes"], 30))
+        self.assertNotIn("pct", short)
+        self.assertEqual(decoupling(run(T0, 60, 300, hr=lambda t: None))["reasons"], ["no_heart_rate"])
+        self.assertEqual(decoupling(steady, structured=True)["reasons"], ["structured_session"])
+        # A tempo finish is not a steady effort: a reason rather than a misleading number.
         tempo = run(T0, 60, 300)
         fields = tempo["samples"]["fields"]
         ti, si = fields.index("t_s"), fields.index("speed_mps")
         for row in tempo["samples"]["rows"]:
             if row[ti] >= 2100:
                 row[si] *= 1.25
-        self.assertIsNone(decoupling(tempo))
+        unsteady = decoupling(tempo)
+        self.assertEqual((unsteady["valid"], unsteady["reasons"]), (False, ["not_steady"]))
+        self.assertAlmostEqual(unsteady["output_change_pct"], 25, delta=2)
+        self.assertNotIn("pct", unsteady)
 
     def test_histogram_holds_values_between_sparse_rows(self):
         workout = run(T0, 2, 300, hr=lambda t: 150 if t % 5 == 0 else None)

@@ -18,6 +18,7 @@ from mcp.server.fastmcp import Context, FastMCP
 
 from .context import ContextError, TrainingContext
 from .diary import ANSWER_STATUSES, Diary
+from .duplicates import dismissed_pairs, duplicates_of, possible_duplicates
 from .exports import IDENTIFIERS, is_location
 from .importers import LAP_FIELDS, SWIM_FIELDS
 from .compare import compare
@@ -40,7 +41,7 @@ The athlete may rate effort (rpe 1-10) and add a note to a workout: read them as
 To compare a session with similar earlier ones, use get_comparable_workouts and quote its reasons.
 You cannot change the goal or plan. Use propose_change with the base_version you read;
 the athlete reviews it in FIT Studio and may approve all of it, only some changes, or reject it.
-Check get_proposal afterwards: decision_note is the athlete's answer to you, and "applied" says
+Check get_proposal afterwards (get_training_context lists the latest decisions too): decision_note is the athlete's answer to you, and "applied" says
 which changes were kept. Cite workout ids as evidence.
 When the athlete asks you to answer the diary, use answer_diary_question on open questions:
 base the answer on numbers from the tools, cite the workouts, and say in limits what the data
@@ -73,15 +74,19 @@ def build_server(data_dir: Path | str | None = None, read_only: bool | None = No
     def list_workouts(sport: str | None = None, start: str | None = None, end: str | None = None,
                       limit: int = 50, offset: int = 0) -> dict:
         """List imported workouts, newest first. Optional filters: sport (e.g. "running"),
-        start/end as ISO dates (start inclusive, end exclusive). Use offset to page."""
+        start/end as ISO dates (start inclusive, end exclusive). Use offset to page.
+        possible_duplicate_of lists workouts that look like a second recording of the same session
+        (same sport, start within 2 minutes, similar distance and duration): count such a session once."""
         limit = max(1, min(limit, 200))
         offset = max(0, offset)
         items = [w for w in store.summaries()
                  if (not sport or w.get("sport") == sport)
                  and (not start or w["ts"] >= start) and (not end or w["ts"] < end)]
         page = items[offset:offset + limit]
+        twins = possible_duplicates(store.summaries(), dismissed_pairs(store))
         return {"total": len(items), "offset": offset, "has_more": offset + limit < len(items),
-                "workouts": [_brief(w) for w in page]}
+                "workouts": [_brief(w) | ({"possible_duplicate_of": twins[w["id"]]} if w["id"] in twins else {})
+                             for w in page]}
 
     @tool
     def get_workout(workout_id: str) -> dict:
@@ -90,7 +95,12 @@ def build_server(data_dir: Path | str | None = None, read_only: bool | None = No
         athlete_feel is the athlete's own effort rating (1-10) and note, or null.
         aerobic_decoupling: how much lower efficiency (speed or power per heartbeat) was in the second
         half than in the first, after a 10-minute warm-up, for runs and rides of 40+ minutes; under 5%
-        usually means steady and aerobic. best_efforts: this workout's best efforts with all-time rank.
+        usually means steady and aerobic. Use pct only when valid is true; otherwise reasons says why
+        (no_heart_rate, no_speed, no_power, under_40_minutes, low_coverage, not_steady, structured_session).
+        possible_duplicates: other recordings that look like the same session; count it once.
+        structured_reps: for a structured workout run on the watch, each work rep with its target and
+        in_target_pct (share of the rep's active time inside the target; null when it cannot be measured).
+        best_efforts: this workout's best efforts with all-time rank.
         Samples, GPS and identifiers are not included."""
         workout = store.get(workout_id)
         if workout is None:
@@ -104,6 +114,9 @@ def build_server(data_dir: Path | str | None = None, read_only: bool | None = No
             view["hr_zones"] = time_in_zones(workout, max_hr)  # None when there are no heart-rate samples
         analysis = next(iter(cached(store, [workout_id])), {}).get("bests", {})
         view["aerobic_decoupling"] = analysis.get("drift")
+        view["structured_reps"] = analysis.get("reps")
+        view["possible_duplicates"] = [{k: d[k] for k in ("id", "start", "start_delta_s", "dist_m", "dur_s")}
+                                       for d in duplicates_of(store, workout_id)]
         view["left_out_as_measurement_errors"] = analysis.get("clean")
         view["best_efforts"] = [{k: r[k] for k in ["label", "value", "unit", "rank", "of", "personal_best_when_set"]}
                                 for r in workout_records(store, workout_id)]
@@ -126,9 +139,14 @@ def build_server(data_dir: Path | str | None = None, read_only: bool | None = No
 
     @tool
     def get_training_context() -> dict:
-        """Current goal and plan (with their version numbers) and proposals awaiting the athlete."""
+        """Current goal and plan (with their version numbers), proposals awaiting the athlete, and the
+        athlete's three latest decisions on proposals: status, decision_note (the athlete's answer to
+        you) and applied (which changes were kept)."""
         snapshot = context.snapshot()
         snapshot["pending"] = [_proposal_brief(p) for p in context.proposals("pending", limit=20)]
+        decided = [p for p in context.proposals(limit=50) if p.get("decided_at")]
+        decided.sort(key=lambda p: p["decided_at"], reverse=True)
+        snapshot["recent_decisions"] = [_proposal_brief(p) for p in decided[:3]]
         return snapshot
 
     @tool

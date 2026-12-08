@@ -8,6 +8,8 @@ why it suggests what it does. The rules are deliberately simple and transparent:
 * Threshold pace: best 5 km pace + 10 to 20 s/km. The next tempo run becomes structured
   intervals (warm-up, 4 x 6 min at threshold with 2 min easy, cool-down), sent to the watch.
 * Form below -20 (fatigue well above fitness): the next long run is shortened by 15 %.
+* Diary: the first open question without an answer gets one from the efficiency trend (speed per
+  heartbeat on easy runs, the last 5 against the 5 before), with what that cannot tell.
 """
 from __future__ import annotations
 
@@ -71,6 +73,23 @@ def plan_change(context: dict, load: dict, bests: dict, today: date) -> tuple[di
     return {"sessions": sessions}, reason, evidence, notes
 
 
+DIARY_LIMITS = ("Example assistant (fixed rules, no AI): it compares speed per heartbeat on runs of 20 minutes or more "
+                "on flat ground. Heat, sleep, fatigue and shoes are not recorded, so it cannot say why it changed.")
+
+
+def diary_answer(trend: dict) -> tuple[str, list[str]]:
+    """(answer, evidence workout ids) from get_efficiency_trend."""
+    points = trend.get("points") or []
+    change = trend.get("change")
+    if not change:
+        return (f"Not enough easy runs to compare yet: {len(points)} found since {trend.get('since')}, 6 needed "
+                "(the last 5 against the 5 before)."), [p["workout_id"] for p in points]
+    direction = "faster" if change["pct"] > 0 else "slower" if change["pct"] < 0 else "the same"
+    return (f"Speed per heartbeat went from {change['earlier_median']} to {change['recent_median']} m/min per bpm "
+            f"({change['pct']:+g}%): at the same heart rate you ran {direction} on the last 5 easy runs than on the 5 before."
+            ), [p["workout_id"] for p in points[-10:]]
+
+
 async def _run(data_dir: Path) -> dict[str, Any]:
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
@@ -109,8 +128,19 @@ async def _run(data_dir: Path) -> dict[str, Any]:
             proposal = await call("propose_change", {"target": "plan", "base_version": version, "content": content,
                                                      "reason": reason, "evidence_workout_ids": evidence},
                                   said="Proposes the change. Nothing applies until you approve it.")
+        diary = await call("list_diary_questions", {"include_closed": False}, said="Reads your open diary questions.")
+        question = next((q for q in diary.get("questions", []) if not q.get("answers")), None)
+        answer = None
+        if question:
+            trend = await call("get_efficiency_trend", {"months": 3}, said="Reads speed per heartbeat on easy runs.")
+            text, cited = diary_answer(trend)
+            notes.append(f"Diary: “{question['title']}” → {text}")
+            answer = await call("answer_diary_question", {"question_id": question["id"], "answer": text, "limits": DIARY_LIMITS,
+                                                          "evidence_workout_ids": cited},
+                                said="Suggests an answer in the diary. You keep or dismiss it.")
         return {"transcript": transcript, "notes": notes, "reason": reason, "max_hr_known": max_hr_known,
-                "proposal": {k: proposal.get(k) for k in ("id", "status", "message", "error")} if proposal else None}
+                "proposal": {k: proposal.get(k) for k in ("id", "status", "message", "error")} if proposal else None,
+                "diary_answer": {k: answer.get(k) for k in ("id", "status", "error")} if answer else None}
 
 
 def run(data_dir: Path | str) -> dict[str, Any]:

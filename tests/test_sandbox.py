@@ -70,13 +70,30 @@ class SandboxTests(unittest.TestCase):
         self.assertTrue(tour["done"]["duplicate_and_error"])
         self.assertEqual(tour["inbox"], {"imported": 2, "duplicate": 1, "error": 1})
         result = self.client.post("/api/sandbox/assistant", headers=HEADERS).json()
-        self.assertEqual([c["tool"] for c in result["transcript"]][-1], "propose_change")
+        tools = [c["tool"] for c in result["transcript"]]
+        self.assertIn("propose_change", tools)
+        self.assertEqual(tools[-1], "answer_diary_question")
+        [question] = self.client.get("/api/diary").json()["questions"]
+        [answer] = question["answers"]
+        self.assertEqual((answer["id"], answer["status"]), (result["diary_answer"]["id"], "pending"))
+        self.assertIn("no AI", answer["limits"])
+        self.assertIn("FIT Studio example assistant", answer["author"])
         pending = self.client.get("/api/proposals?status=pending").json()["proposals"]
         mine = next(p for p in pending if p["id"] == result["proposal"]["id"])
         self.assertIn("FIT Studio example assistant", mine["author"])
         session = next(s for s in mine["content"]["sessions"] if s.get("steps"))
         self.assertEqual(session["steps"][1]["repeat"], 4)
         self.assertTrue(self.client.get("/api/sandbox").json()["done"]["assistant"])
+
+    def test_diary_answer_rule(self):
+        from fit_studio.example_assistant import diary_answer
+        few = {"since": "2026-09-01", "points": [{"workout_id": "a"}, {"workout_id": "b"}], "change": None}
+        self.assertEqual(diary_answer(few), ("Not enough easy runs to compare yet: 2 found since 2026-09-01, 6 needed "
+                                              "(the last 5 against the 5 before).", ["a", "b"]))
+        points = [{"workout_id": str(i)} for i in range(12)]
+        text, cited = diary_answer({"points": points, "change": {"earlier_median": 0.9, "recent_median": 0.95, "pct": 5.6}})
+        self.assertIn("(+5.6%): at the same heart rate you ran faster", text)
+        self.assertEqual(cited, [str(i) for i in range(2, 12)])
 
     def test_reset_starts_over(self):
         (self.where["inbox"] / "x.gpx").write_text("x")

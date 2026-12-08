@@ -25,6 +25,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from . import __version__
 from .context import ContextError, TrainingContext
 from .diary import Diary
+from .duplicates import dismiss as dismiss_duplicate, dismissed_pairs, duplicates_of, possible_duplicates
 from .demo import demo_workouts, seed_demo_context, seed_demo_feel
 from .analysis import hr_spike_times
 from .compare import compare
@@ -356,7 +357,21 @@ def create_app(data_dir: Path | str | None = None, watch: Path | str | None = No
 
     @app.get("/api/workouts")
     def workouts():
-        return {"workouts": store.summaries()}
+        items = store.summaries()
+        twins = possible_duplicates(items, dismissed_pairs(store))
+        for item in items:
+            if item["id"] in twins:
+                item["possible_duplicates"] = twins[item["id"]]
+        return {"workouts": items}
+
+    @app.post("/api/workouts/{workout_id}/not-duplicate")
+    async def not_duplicate(workout_id: str, request: Request):
+        body = await json_body(request)
+        other = body.get("other_id")
+        if not isinstance(other, str) or other == workout_id or store.get(workout_id) is None or store.get(other) is None:
+            raise HTTPException(400, "Send other_id: the id of the other workout.")
+        dismiss_duplicate(store, workout_id, other)
+        return {"dismissed": True}
 
     @app.get("/api/workouts/{workout_id}")
     def workout(workout_id: str):
@@ -365,12 +380,13 @@ def create_app(data_dir: Path | str | None = None, watch: Path | str | None = No
             raise HTTPException(404, "Workout not found.")
         # Full decoded sources are available only through the explicit detailed export.
         analysis = next(iter(cached(store, [workout_id])), {}).get("bests", {})
-        extra = {"drift": analysis.get("drift"), "clean": analysis.get("clean")}
+        extra = {"drift": analysis.get("drift"), "clean": analysis.get("clean"), "reps": analysis.get("reps")}
         if (analysis.get("clean") or {}).get("hr_spikes"):
             samples = item.get("samples") or {}
             extra["hr_spike_times"] = hr_spike_times(samples.get("fields") or [], samples.get("rows") or [])
         return {k: v for k, v in item.items() if k != "source_data"} | {
-            "feel": store.feel(workout_id), "gear_id": store.workout_gear(workout_id), "analysis": extra}
+            "feel": store.feel(workout_id), "gear_id": store.workout_gear(workout_id), "analysis": extra,
+            "possible_duplicates": duplicates_of(store, workout_id)}
 
     @app.get("/api/workouts/{workout_id}/records")
     def workout_bests(workout_id: str):

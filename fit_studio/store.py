@@ -296,15 +296,17 @@ class LibraryStore:
 
     # -- Watched folder memory ------------------------------------------------
 
-    def watched(self, paths: list[str]) -> dict[str, tuple[int, int]]:
+    def watched(self, paths: list[str]) -> dict[str, tuple[int, int, str, str]]:
+        """Inbox files already read: path → (size, mtime_ns, outcome, seen_at)."""
         if not paths:
             return {}
         result = {}
         with self.lock:
             for start in range(0, len(paths), 500):
                 chunk = paths[start:start + 500]
-                for row in self.db.execute(f"SELECT path, size, mtime_ns FROM watched_files WHERE path IN ({','.join('?' * len(chunk))})", chunk):
-                    result[row[0]] = (row[1], row[2])
+                for row in self.db.execute("SELECT path, size, mtime_ns, outcome, seen_at FROM watched_files "
+                                           f"WHERE path IN ({','.join('?' * len(chunk))})", chunk):
+                    result[row[0]] = (row[1], row[2], row[3], row[4])
         return result
 
     def mark_watched(self, path: str, size: int, mtime_ns: int, outcome: str):
@@ -472,6 +474,12 @@ class LibraryStore:
                 [(w["id"], w["ts"], w.get("sport"), source_sha,
                   _dumps(summary(w)), _dumps(w), stamp) for w in additions.values()])
         return {"added": list(additions), "duplicates": len(workouts) - len(additions)}
+
+    def replace_bodies(self, workouts: list[dict]):
+        """Write back workouts re-derived from their own kept source data (same id and start)."""
+        with self.lock, self.transaction():
+            self.db.executemany("UPDATE workouts SET summary=?, body=? WHERE id=?",
+                                [(_dumps(summary(w)), _dumps(w), w["id"]) for w in workouts])
 
     def delete(self, workout_id: str) -> bool:
         """Remove a workout; drop its original file once no other workout uses it."""

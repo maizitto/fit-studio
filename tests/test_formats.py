@@ -65,6 +65,11 @@ class GpxTests(unittest.TestCase):
         self.assertEqual(messages, ["The heart rate series has 2 gaps of more than 30 seconds without samples; "
                                     "the longest is 1 min 50 s, at 4:50 from the start."])
 
+    def test_track_without_coordinates_says_so(self):
+        points = "".join(f"<trkpt><time>2026-11-02T08:00:{i:02d}Z</time></trkpt>" for i in range(5))
+        with self.assertRaisesRegex(ImportProblem, "times but no coordinates"):
+            parse_upload(f"<gpx><trk><trkseg>{points}</trkseg></trk></gpx>".encode(), "pool.gpx")
+
     def test_track_becomes_workout(self):
         [workout] = parse_upload(gpx(), "morning.gpx")
         session = workout["session"]

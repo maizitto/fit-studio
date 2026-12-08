@@ -3,7 +3,10 @@
 const $ = (selector) => document.querySelector(selector);
 const LOCALE = window.FIT_LANG === "it" ? "it-IT" : "en-GB";
 const state = { workouts: [], selected: new Set(), activeId: null, detail: null, view: "library", metric: "fc", limit: 50, importing: false, detailSeq: 0, previewSeq: 0 };
-const sportNames = { running: "Running", cycling: "Cycling", swimming: "Swimming", walking: "Walking", hiking: "Hiking", training: "Training", transition: "Transition", fitness_equipment: "Gym", unknown: "Other" };
+const sportNames = { running: "Running", cycling: "Cycling", swimming: "Swimming", walking: "Walking", hiking: "Hiking", training: "Training", transition: "Transition", fitness_equipment: "Gym", unknown: "Other",
+  generic: "Other", trail_running: "Trail running", mountain_biking: "Mountain biking", strength_training: "Strength", tennis: "Tennis", rowing: "Rowing",
+  cross_country_skiing: "Cross-country skiing", alpine_skiing: "Skiing", paddling: "Paddling", kayaking: "Kayaking", stand_up_paddleboarding: "Stand-up paddling",
+  surfing: "Surfing", boxing: "Boxing", rock_climbing: "Climbing", diving: "Diving", 53: "Diving" };
 const nf = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 });
 const distanceFormat = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 2 });
 const integer = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 });
@@ -94,7 +97,7 @@ function renderLibrary() {
   $("#list-subtitle").textContent = state.workouts.length ? t("Select the sessions to export.") : "";
   $("#workout-rows").innerHTML = list.slice(0, state.limit).map((workout) => `<tr class="${workout.id === state.activeId ? "active" : ""}">
     <td class="check-cell"><input type="checkbox" data-select="${escape(workout.id)}" ${state.selected.has(workout.id) ? "checked" : ""} aria-label="Select ${escape(sportName(workout.sport))} on ${escape(formatDate(workout.ts, true))}"></td>
-    <td><button class="workout-open" data-open="${escape(workout.id)}">${sportIcon(workout.sport)}<span><strong>${escape(sportName(workout.sport))}${isDemo(workout) ? '<span class="example-tag">EXAMPLE</span>' : ""}</strong><small>${escape(formatDate(workout.ts))} · ${escape(formatTime(workout.ts))}${workout.feel?.rpe ? ` · <span class="rpe-chip" title="${escape(t("Effort {n}/10", { n: workout.feel.rpe }))}">RPE ${workout.feel.rpe}</span>` : ""}${workout.feel?.note ? ` <span class="note-mark" title="${escape(workout.feel.note)}" data-user>✎</span>` : ""}</small></span></button></td>
+    <td><button class="workout-open" data-open="${escape(workout.id)}">${sportIcon(workout.sport)}<span><strong>${escape(sportName(workout.sport))}${isDemo(workout) ? '<span class="example-tag">EXAMPLE</span>' : ""}${workout.possible_duplicates ? `<span class="duplicate-tag" title="${escape(t("Looks like a second recording of the same session: open it to check."))}">${escape(t("Duplicate?"))}</span>` : ""}</strong><small>${escape(formatDate(workout.ts))} · ${escape(formatTime(workout.ts))}${workout.feel?.rpe ? ` · <span class="rpe-chip" title="${escape(t("Effort {n}/10", { n: workout.feel.rpe }))}">RPE ${workout.feel.rpe}</span>` : ""}${workout.feel?.note ? ` <span class="note-mark" title="${escape(workout.feel.note)}" data-user>✎</span>` : ""}</small></span></button></td>
     <td>${distance(workout.session.dist_m)}</td><td>${duration(workout.session.dur_s)}</td><td>${dataBadge(workout)}</td></tr>`).join("");
   const selectedVisible = list.filter((w) => state.selected.has(w.id)).length;
   $("#select-all").checked = list.length > 0 && selectedVisible === list.length;
@@ -139,7 +142,7 @@ function renderOverviewCharts(list) {
   $("#sport-chart-total").textContent = knownCount ? `${duration(total)}${knownCount < list.length ? t(" · {n} without duration", { n: list.length - knownCount }) : ""}` : "";
   $("#sport-chart").innerHTML = times.size ? `<div class="sport-time-bars">${[...times].sort((a, b) => b[1] - a[1]).map(([sport, seconds]) => {
     const share = total > 0 ? seconds / total * 100 : 0;
-    return `<button class="sport-time-row" data-chart-sport="${escape(sport)}" aria-label="Filter ${escape(sportName(sport))}: ${escape(duration(seconds))}"><span class="sport-time-label">${icon(iconName(sport))}${escape(sportName(sport))}</span><span class="sport-time-track"><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect class="sport-track" width="100" height="8" rx="4"/><rect class="sport-fill" width="${share}" height="8" rx="4"/></svg></span><span class="sport-time-duration">${escape(duration(seconds))}</span></button>`;
+    return `<button class="sport-time-row" data-chart-sport="${escape(sport)}" aria-label="${escape(t("Filter {sport}: {time}", { sport: sportName(sport), time: duration(seconds) }))}"><span class="sport-time-label">${icon(iconName(sport))}${escape(sportName(sport))}</span><span class="sport-time-track"><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect class="sport-track" width="100" height="8" rx="4"/><rect class="sport-fill" width="${share}" height="8" rx="4"/></svg></span><span class="sport-time-duration">${escape(duration(seconds))}</span></button>`;
   }).join("")}</div>` : '<p class="overview-chart-empty">No durations available.</p>';
 }
 
@@ -191,7 +194,9 @@ function renderDetail() {
   const labelPace = w.sport === "cycling" ? "Speed" : "Pace";
   const listEntry = state.workouts.find((item) => item.id === w.id) || w;
   const issues = warnings(w);
-  const qualityNotes = issues.length ? issues.map((item) => `<div class="quality-note ${item.level === "info" ? "" : "warning"}">${icon(item.level === "info" ? "file" : "alert")}<span>${escape(t(item.message))}</span></div>`).join("") : `<div class="quality-note">${icon("check")}<span>No issues reported.</span></div>`;
+  const duplicateNotes = (w.possible_duplicates || []).map((d) => `<div class="quality-note warning duplicate-note">${icon("alert")}<span>${escape(t("Possible duplicate: another recording of this sport starts {delta} s apart ({dist} · {time}{file}). To keep one, open the other and remove it.", { delta: Math.abs(d.start_delta_s), dist: distance(d.dist_m), time: duration(d.dur_s), file: d.file ? ` · ${d.file}` : "" }))}
+    <span class="duplicate-actions"><button type="button" class="link-button" data-open-duplicate="${escape(d.id)}">${escape(t("Open it"))}</button><button type="button" class="link-button" data-not-duplicate="${escape(d.id)}">${escape(t("Not a duplicate"))}</button></span></span></div>`).join("");
+  const qualityNotes = duplicateNotes + (issues.length ? issues.map((item) => `<div class="quality-note ${item.level === "info" ? "" : "warning"}">${icon(item.level === "info" ? "file" : "alert")}<span>${escape(t(item.message))}</span></div>`).join("") : (duplicateNotes ? "" : `<div class="quality-note">${icon("check")}<span>No issues reported.</span></div>`));
   $("#detail-card").innerHTML = `<button type="button" class="detail-back"><span aria-hidden="true">↑</span><span>Back to sessions</span></button><div class="detail-header">${sportIcon(w.sport)}<div><h2>${escape(sportName(w.sport))}${isDemo(w) ? ' <span class="example-tag">EXAMPLE</span>' : ""}</h2><small>${escape(formatDate(w.ts, true))} · ${escape(formatTime(w.ts))}</small></div>${dataBadge(listEntry)}</div>
     <div class="detail-stats"><div class="detail-stat"><small>Distance</small><strong>${metricValue(numeric(session.dist_m) ? session.dist_m / 1000 : null, "km")}</strong></div><div class="detail-stat"><small>Active time</small><strong>${escape(duration(session.dur_s))}</strong></div><div class="detail-stat"><small>Avg HR</small><strong>${metricValue(session.fc_avg, "bpm")}</strong></div></div>
     ${feelSection(w.feel || {})}
@@ -280,7 +285,7 @@ const splitChoice = () => localStorage.getItem("fit-studio-split") || "";
 function lapRowsTable(fields, rows, firstLabel, showAll = false) {
   const columns = [["i", firstLabel], ["dist_m", "METRES"], ["dur_s", "TIME"], ["pace", "/KM"], ["fc_avg", "BPM"], ["power", "WATT"]];
   const present = columns.filter(([field]) => fields.includes(field) && (field !== "power" || rows.some((row) => numeric(row[fields.indexOf(field)]))));
-  const cell = (row, field) => { const value = row[fields.indexOf(field)]; if (value === null || value === undefined) return "—"; if (field === "dur_s" && numeric(value)) { const seconds = Math.round(value); return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`; } return numeric(value) ? nf.format(value) : escape(value); };
+  const cell = (row, field) => { const value = row[fields.indexOf(field)]; if (value === null || value === undefined) return "—"; if ((field === "dur_s" || field === "rest_s") && numeric(value)) { const seconds = Math.round(value); return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`; } return numeric(value) ? nf.format(value) : escape(value); };
   const renderRow = (row) => `<tr>${present.map(([field]) => `<td>${cell(row, field)}</td>`).join("")}</tr>`;
   const body = showAll || rows.length <= 12 ? rows.map(renderRow).join("") : rows.slice(0, 10).map(renderRow).join("") + `<tr><td colspan="${present.length}" class="lap-omitted">${escape(t("… {n} more in between …", { n: rows.length - 11 }))}</td></tr>` + renderRow(rows.at(-1));
   return `<div class="table-wrap${showAll && rows.length > 14 ? " tall" : ""}"><table class="lap-table"><thead><tr>${present.map(([, label]) => `<th>${label}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
@@ -292,9 +297,9 @@ function lapTable(workout) {
   const rows = swim ? workout.swim_sets : workout.laps;
   if (swim) {
     if (!fields?.length || !rows?.length) return "";
-    const columns = [["i", "LAP"], ["dist_m", "METRES"], ["dur_s", "TIME"], ["pace_100m", "/100 M"], ["fc_avg", "BPM"]];
+    const columns = [["i", "SET"], ["dist_m", "METRES"], ["dur_s", "TIME"], ["pace_100m", "/100 M"], ["swolf", "SWOLF"], ["fc_avg", "BPM"], ["rest_s", "REST"]];
     const present = columns.filter(([field]) => fields.includes(field));
-    const cell = (row, field) => { const value = row[fields.indexOf(field)]; if (value === null || value === undefined) return "—"; if (field === "dur_s" && numeric(value)) { const seconds = Math.round(value); return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`; } return numeric(value) ? nf.format(value) : escape(value); };
+    const cell = (row, field) => { const value = row[fields.indexOf(field)]; if (value === null || value === undefined) return "—"; if ((field === "dur_s" || field === "rest_s") && numeric(value)) { const seconds = Math.round(value); return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`; } return numeric(value) ? nf.format(value) : escape(value); };
     const tableRows = rows.map((row) => `<tr>${present.map(([field]) => `<td>${cell(row, field)}</td>`).join("")}</tr>`).join("");
     return `<section class="lap-section"><h3 class="detail-section-title">${t("Laps / sets from source")} · ${rows.length}</h3><div class="table-wrap"><table class="lap-table"><thead><tr>${present.map(([, label]) => `<th>${label}</th>`).join("")}</tr></thead><tbody>${tableRows}</tbody></table></div></section>`;
   }
@@ -676,6 +681,19 @@ $("#overview-charts").addEventListener("keydown", (event) => {
 $("#detail-card").addEventListener("click", async (event) => {
   const metric = event.target.closest("[data-metric]");
   if (metric) { state.metric = metric.dataset.metric; renderDetail(); return; }
+  const twin = event.target.closest("[data-open-duplicate]");
+  if (twin) { openWorkout(twin.dataset.openDuplicate); return; }
+  const notTwin = event.target.closest("[data-not-duplicate]");
+  if (notTwin) {
+    try {
+      const id = state.activeId;
+      await api(`/api/workouts/${encodeURIComponent(id)}/not-duplicate`, jsonOptions({ other_id: notTwin.dataset.notDuplicate }));
+      await refresh();
+      await openWorkout(id);
+      toast("Saved: not a duplicate.");
+    } catch (error) { toast(error.message, true); }
+    return;
+  }
   if (event.target.closest("#remove-workout")) {
     try {
       const id = state.activeId;

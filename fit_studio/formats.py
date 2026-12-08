@@ -172,6 +172,9 @@ def parse_gpx(data: bytes, filename: str, digest: str, sport_hint: str | None = 
     for track in tracks:
         points = gpx_track_points(track)
         if len(points) < 2:
+            if any(_local(p) == "trkpt" and p.get("lat") is None for p in track.iter()):
+                raise ImportProblem("The GPX track has times but no coordinates, as some apps write for pool swims: "
+                                    "import the .fit file of the same workout instead.")
             raise ImportProblem("The GPX track has fewer than two timed points.")
         distance, records = 0.0, []
         for i, point in enumerate(points):

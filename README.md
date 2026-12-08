@@ -41,11 +41,14 @@ Double-click **`sandbox.command`** (macOS) or **`sandbox.bat`** (Windows), or ru
 ## What it does
 
 - **Library.** Import FIT, GPX, TCX, JSON or JSONL files, whole folders, the ZIP of a Strava bulk export or of an Apple Health export. The original files are stored byte for byte next to the parsed data. Re-importing the same file does nothing. Search covers your notes; filter by sport, dates, distance or rated sessions.
-- **Inbox folder.** FIT Studio watches `~/FIT Studio Inbox` while it runs (`Inbox` inside the library folder when you use `--data-dir`): drop a file, a ZIP or an unzipped Apple Health export there and it is imported within seconds, with a notice when it holds a new personal best. Files stay where they are and are read once, also across restarts. In **Settings**, choose another folder with your system's folder dialog, or turn watching off.
+- **Inbox folder.** FIT Studio watches `~/FIT Studio Inbox` while it runs (`Inbox` inside the library folder when you use `--data-dir`): drop a file, a ZIP or an unzipped Apple Health export there and it is imported within seconds, with a notice when it holds a new personal best. Files stay where they are and are read once, also across restarts; a file that could not be read is tried once more after an hour, for example in case it was still downloading from a cloud folder. A GPX or TCX saved with a `.fit` name is read as what it is. In **Settings**, choose another folder with your system's folder dialog, or turn watching off.
 - **Apple Health.** The `export.zip` from the Health app (or its unzipped folder): every workout with heart rate, distance, power, pauses and the GPS route, read as a stream so a multi-gigabyte export works on a laptop.
 - **Workout detail.** Heart rate, pace or speed and power over time, laps, the route drawn from the GPS track (no map service is contacted) and data-quality notes. Gaps in the recording are left empty.
+- **Possible duplicates.** Two recordings of the same session (one from the watch, one from another app) are stored as two workouts, because ids come from the content. The list and the detail mark them when they share the sport, start at most 2 minutes apart and have a distance within 3% and a duration within 10%. Nothing is merged or deleted: remove one, or mark them as not duplicates. Weekly totals and training load count both until you do.
 - **Measurement errors left out.** Heart-rate spikes (a strap losing contact, a wrist sensor locking onto cadence) and GPS distance jumps are left out of zones, best efforts and drift, and the detail says how many. The stored data is not changed.
-- **Best efforts and cardiac drift.** Each workout shows its fastest 1 km, mile, 5 km… with their rank in your library, and, for steady runs and rides of 40 minutes or more, aerobic decoupling: how much the pace (or power) per heartbeat fell from the first half to the second.
+- **Best efforts and cardiac drift.** Each workout shows its fastest 1 km, mile, 5 km… with their rank in your library, and, for steady runs and rides of 40 minutes or more, aerobic decoupling: how much the pace (or power) per heartbeat fell from the first half to the second. When it is not given, the detail says why: a structured session, a pace that changed by more than 10% between the halves, or too few samples.
+- **Structured workouts as run.** For a workout the watch ran step by step, each work repetition with its target and the share of its time inside the target, read from the steps the watch writes into the `.fit` file.
+- **Pool swims.** Sets as the watch recorded them, with the rest after each set (the watch logs a pause at the wall as a lap with no distance) and SWOLF averaged over the set's active lengths only.
 - **How it felt.** Rate each workout's effort from 1 to 10 and add a note: legs, sleep, weather, pain. Weekly totals add an effort load (effort × minutes).
 - **Splits your way.** 1 km splits are saved at import. You can also show 400 m, 1 mile, 5 km, every 5 minutes or any length you type. They are calculated from the recorded samples when you ask; the saved data does not change.
 - **Heart-rate zones.** Enter your maximum heart rate once and each workout shows time in five zones (below 65%, 65–80%, 80–88%, 88–95%, 95% and above of your maximum), counting active time only.
@@ -93,10 +96,10 @@ With pipx the command is `fit-studio` and the arguments are `["--mcp"]`. OpenCod
 
 | Tool | What the assistant gets |
 | --- | --- |
-| `get_training_context` | Current goal and plan with their versions, and suggestions waiting for you |
+| `get_training_context` | Current goal and plan with their versions, suggestions waiting for you and your three latest decisions with your notes |
 | `get_plan_adherence` | Each planned session with what was actually done |
 | `get_weekly_summary` | Sessions, minutes, distance and effort load per week, against planned minutes |
-| `list_workouts`, `get_workout` | Sessions and their splits, without GPS or identifiers, with your effort rating and note, best efforts, cardiac drift, gear and the values left out as measurement errors; time in heart-rate zones once you set your maximum |
+| `list_workouts`, `get_workout` | Sessions and their splits, without GPS or identifiers, with your effort rating and note, best efforts, cardiac drift (or why it is not given), the repetitions of a structured workout with time in target, possible duplicates, gear and the values left out as measurement errors; time in heart-rate zones once you set your maximum |
 | `get_splits` | Splits of any length or duration for one workout |
 | `get_records` | Personal bests for running distances and cycling power, all time or recent months |
 | `get_efficiency_trend` | Speed per heartbeat on steady runs over time, with a rolling median |
@@ -168,7 +171,7 @@ Splits are 1,000 m plus the final remainder, timed from cumulative distance and 
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
-206 tests, synthetic data only. They cover imports (FIT, GPX, TCX, ZIP, Apple Health), splits of any length, heart-rate zones, effort ratings, personal bests and efficiency, calendar and FIT workout files, persistence, backup and restore (including upgrading older backups), the approval rules, restoring versions, plan adherence, the context pack, the inbox folder, data cleaning, cardiac drift, training load, gear, comparisons, structured workouts read back from the `.fit` file, the diary and suggested answers, the sandbox and its example assistant, and real MCP clients over stdio and over HTTP (token in a header or in the URL, refused without it). CI runs them on Linux, macOS and Windows, and checks the three launchers and the pipx install.
+220 tests, synthetic data only. They cover imports (FIT, GPX, TCX, ZIP, Apple Health), splits of any length, heart-rate zones, effort ratings, personal bests and efficiency, calendar and FIT workout files, persistence, backup and restore (including upgrading older backups), the approval rules, restoring versions, plan adherence, the context pack, the inbox folder, data cleaning, cardiac drift, training load, gear, comparisons, structured workouts read back from the `.fit` file, the diary and suggested answers, structured workouts and pool swims, possible duplicates, the inbox retrying files, the sandbox and its example assistant, and real MCP clients over stdio and over HTTP (token in a header or in the URL, refused without it). CI runs them on Linux, macOS and Windows, and checks the three launchers and the pipx install.
 
 15 browser tests drive the real page in headless Chromium (console errors, Content-Security-Policy violations, a 375 px phone screen, basic accessibility: names for every control, image alternatives, unique ids), and the code is checked with ruff and mypy:
 
@@ -178,7 +181,7 @@ Splits are 1,000 m plus the final remainder, timed from cumulative distance and 
 .venv/bin/ruff check fit_studio tests e2e scripts run.py && .venv/bin/mypy
 ```
 
-`scripts/benchmark.py` builds a synthetic library and times the import and the main pages. With 5,000 workouts of one hour each (373 MB), importing takes 11.6 ms per workout, the library page 37 ms and personal bests 158 ms from cache (25 s once, in the background, for a library from before 3.1), on an Apple-silicon laptop.
+`scripts/benchmark.py` builds a synthetic library and times the import and the main pages. With 5,000 workouts of one hour each (373 MB), importing takes 11.6 ms per workout, the library page 37 ms and personal bests 158 ms from cache (25 s once, in the background, after an update that changes how workouts are analysed), on an Apple-silicon laptop.
 
 ## License
 

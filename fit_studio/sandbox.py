@@ -1,7 +1,7 @@
 """A practice copy of FIT Studio: its own library, inbox and sample files, never your real data.
 
     ~/FIT Studio Sandbox/
-        library/            the sandbox library (synthetic example workouts, goal, plan, one suggestion)
+        library/            the sandbox library (synthetic example workouts, goal, plan, one suggestion, a diary question)
         Inbox/              watched while the sandbox runs
         Try these files/    files to drag into Inbox: a run with new bests and measurement errors,
                             an Apple Health export with cardiac drift, the same run again, a broken file
@@ -77,6 +77,7 @@ def prepare(root: Path | None = None, reset: bool = False, today: date | None = 
 
 def seed_library(where: dict[str, Path], today: date) -> None:
     from .context import TrainingContext
+    from .diary import Diary
     from .demo import demo_workouts, seed_demo_context, seed_demo_feel
     from .records import fill_cache
     from .store import LibraryStore
@@ -87,12 +88,15 @@ def seed_library(where: dict[str, Path], today: date) -> None:
         store.set_setting("watch_folder", str(where["inbox"]))
         store.set_setting("watch_enabled", True)
         if store.stats()["workouts"]:
+            if not Diary(store).questions():  # sandboxes made before the diary step
+                Diary(store).save(None, 0, {"title": "Am I faster at the same heart rate on easy runs?", "sport": "running"})
             return
         workouts = demo_workouts(today)
         store.add(workouts)
         fill_cache(store)
         seed_demo_feel(store, workouts)
         seed_demo_context(TrainingContext(store), [w["id"] for w in workouts if w["sport"] == "running"], today)
+        Diary(store).save(None, 0, {"title": "Am I faster at the same heart rate on easy runs?", "sport": "running"})
         store.set_setting("max_hr", 186)
     finally:
         store.close()
@@ -206,13 +210,15 @@ def tour(store, context) -> dict:
     """Which tour steps are done, read from the library (the rest are ticked in the browser)."""
     with store.lock, store.reading():
         outcomes = dict(store.db.execute("SELECT outcome, count(*) FROM watched_files GROUP BY outcome").fetchall())
+        errors = outcomes.pop("error", 0) + outcomes.pop("error_final", 0)
+        outcomes["error"] = errors
         clients = {row[0] for row in store.db.execute("SELECT DISTINCT client FROM assistant_activity").fetchall()}
         feel = store.db.execute("SELECT count(*) FROM workout_feel").fetchone()[0]
         gear = store.db.execute("SELECT count(*) FROM gear").fetchone()[0]
     decided = [p for p in context.proposals(limit=200) if p.get("status") in {"approved", "partially_approved", "rejected"}]
     return {"sandbox": True,
             "done": {"inbox": outcomes.get("imported", 0) > 0,
-                     "duplicate_and_error": outcomes.get("duplicate", 0) > 0 and outcomes.get("error", 0) > 0,
+                     "duplicate_and_error": outcomes.get("duplicate", 0) > 0 and errors > 0,
                      "feel": feel > 4,
                      "gear": gear > 0,
                      "assistant": EXAMPLE_CLIENT in clients,

@@ -42,6 +42,10 @@ async function refreshPendingBadge() {
   } catch (_) { /* The library view reports connection problems. */ }
 }
 
+// An assistant can add suggestions or diary answers while the page is open: check now and then.
+setInterval(() => { if (!document.hidden) refreshPendingBadge(); }, 30000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshPendingBadge(); });
+
 function renderPlanPage() {
   const pending = planState.proposals.filter((p) => p.status === "pending");
   const decided = planState.proposals.filter((p) => p.status !== "pending");

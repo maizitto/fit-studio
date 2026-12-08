@@ -40,6 +40,9 @@
     "Check data": "Controlla dati", "Summary": "Riepilogo", "Available": "Disponibile", "EXAMPLE": "ESEMPIO",
     "Running": "Corsa", "Cycling": "Ciclismo", "Swimming": "Nuoto", "Walking": "Camminata", "Hiking": "Escursione", "Training": "Allenamento",
     "Transition": "Transizione", "Gym": "Palestra", "Other": "Altro", "Strength": "Forza",
+    "Trail running": "Trail running", "Mountain biking": "Mountain bike", "Tennis": "Tennis", "Rowing": "Canottaggio",
+    "Cross-country skiing": "Sci di fondo", "Skiing": "Sci", "Paddling": "Pagaia", "Kayaking": "Kayak", "Stand-up paddling": "SUP",
+    "Surfing": "Surf", "Boxing": "Boxe", "Climbing": "Arrampicata", "Diving": "Immersione",
     "Avg HR": "FC media", "Chart": "Grafico", "HR": "FC", "Pace": "Passo", "Speed": "Velocità", "Power": "Potenza",
     "Data quality": "Qualità dei dati", "No issues reported.": "Nessun problema segnalato.", "Back to sessions": "Torna alle sessioni", "Original file": "File originale",
     "Remove from library": "Rimuovi dall'archivio", "Imported source": "Fonte importata",
@@ -158,6 +161,15 @@
     "Dismiss": "Scarta", "What the data cannot tell": "Cosa i dati non dicono", "Copy into your conclusion": "Copia nella tua conclusione",
     "Answer kept.": "Risposta tenuta.", "Answer dismissed.": "Risposta scartata.", "Answers to review: {n}": "Risposte da rivedere: {n}",
     "Suggested a diary answer": "Ha proposto una risposta nel diario",
+    "Deltas compare the earlier session with this one: negative pace = it was faster.": "Le differenze confrontano la sessione precedente con questa: passo negativo = era più veloce.",
+    "This workout has no distance, so similar sessions cannot be chosen by distance.": "Questo allenamento non ha una distanza, quindi le sessioni simili non si possono scegliere per distanza.",
+    "Filter {sport}: {time}": "Filtra {sport}: {time}",
+    "Possible duplicate: another recording of this sport starts {delta} s apart ({dist} · {time}{file}). To keep one, open the other and remove it.":
+      "Possibile doppione: un'altra registrazione di questo sport parte a {delta} s di distanza ({dist} · {time}{file}). Per tenerne una, apri l'altra e rimuovila.",
+    "Open it": "Aprila", "Not a duplicate": "Non è un doppione", "Saved: not a duplicate.": "Salvato: non è un doppione.", "Duplicate?": "Doppione?",
+    "Looks like a second recording of the same session: open it to check.": "Sembra una seconda registrazione della stessa sessione: aprila per controllare.",
+    "The GPX track has times but no coordinates, as some apps write for pool swims: import the .fit file of the same workout instead.":
+      "La traccia GPX ha gli orari ma non le coordinate, come la scrivono alcune app per il nuoto in piscina: importa invece il file .fit dello stesso allenamento.",
     "Comparable sessions": "Sessioni comparabili", "Looking for comparable sessions…": "Cerco sessioni comparabili…",
     "Same sport, earlier, distance within ±{pct}%.": "Stesso sport, precedenti, distanza entro ±{pct}%.",
     "No earlier session matches. Rule: {rule}": "Nessuna sessione precedente corrisponde. Regola: {rule}",
@@ -310,7 +322,15 @@
     "Maximum heart rate": "Frequenza cardiaca massima",
     "Used for heart-rate zones, easy-run efficiency and the heart-rate training load. A value from a maximal test is best.": "Serve per le zone cardio, l'efficienza delle corse facili e il carico calcolato dal cuore. Il valore di un test massimale è il migliore.",
     "Personal best": "Record personale", "Best on the day": "Record quel giorno", "Best efforts in this workout": "Migliori tratti di questo allenamento",
-    "Aerobic decoupling": "Deriva cardiaca", "Under 5%: steady and aerobic.": "Sotto il 5%: sforzo regolare e aerobico.",
+    "Aerobic decoupling": "Deriva cardiaca", "Under 5%: heart rate stayed in step with the output.": "Sotto il 5%: la frequenza cardiaca è rimasta in linea con lo sforzo.",
+    "Aerobic decoupling not given: this is a structured session, and intervals change it.": "Deriva cardiaca non calcolata: è una sessione strutturata, e le ripetute la alterano.",
+    "Aerobic decoupling not given: average speed changed by {pct}% between the two halves.": "Deriva cardiaca non calcolata: la velocità media è cambiata del {pct}% tra le due metà.",
+    "Aerobic decoupling not given: average power changed by {pct}% between the two halves.": "Deriva cardiaca non calcolata: la potenza media è cambiata del {pct}% tra le due metà.",
+    "Aerobic decoupling not given: one half has too few samples.": "Deriva cardiaca non calcolata: una delle due metà ha troppi pochi campioni.",
+    "{low}–{high}% of max HR": "{low}–{high}% della FC max", "{low}–{high}% of FTP": "{low}–{high}% dell'FTP", "Zone {n}": "Zona {n}",
+    "Structured workout": "Allenamento strutturato", "Structured workout: {name}": "Allenamento strutturato: {name}", "{n} reps": "{n} ripetute",
+    "TARGET": "OBIETTIVO", "IN TARGET": "NEL TARGET", "REP": "RIP.", "SET": "SERIE", "REST": "RECUPERO", "SWOLF": "SWOLF",
+    "Work steps as the watch recorded them. In target: share of the rep's active time inside the range.": "Passi di lavoro come li ha registrati l'orologio. Nel target: quota del tempo attivo della ripetuta dentro l'intervallo.",
     "5% or more: heart rate rose for the same output. Heat, hills, fatigue or a pace too fast for the distance can cause it.": "5% o più: i battiti sono saliti a parità di sforzo. Può dipendere da caldo, salite, stanchezza o da un ritmo troppo alto per la distanza.",
     "Compare side by side": "Confronta fianco a fianco", "Comparing…": "Confronto…", "Close": "Chiudi", "Split": "Parziale", "First": "Primo", "Second": "Secondo", "HR": "FC",
     "Same start and finish.": "Stessa partenza e arrivo.", "Different routes: compared by distance only.": "Percorsi diversi: confronto solo per distanza.",
@@ -483,8 +503,8 @@
     "Assistant": "Assistente", "reads summaries over MCP (no GPS, identifiers or original files) and can only suggest: plan changes and diary answers.": "legge i riepiloghi via MCP (senza GPS, identificativi né file originali) e può solo proporre: modifiche al piano e risposte nel diario.",
     "You": "Tu", "keep all of it, part of it or nothing, with a note the assistant can read with get_proposal.": "tieni tutto, una parte o niente, con una nota che l'assistente può leggere con get_proposal.",
     "Watch and calendar": "Orologio e calendario", "you download the approved plan as .fit workouts and .ics events; you put the next recorded workout in the inbox.": "scarichi il piano approvato come allenamenti .fit ed eventi .ics; il prossimo allenamento registrato lo metti tu nell'inbox.",
-    "Everything stays in one SQLite file. An assistant keeps nothing between chats: get_training_context gives it goal, plan and pending suggestions each time.":
-      "Tutto resta in un solo file SQLite. Un assistente non conserva niente tra una chat e l'altra: get_training_context gli restituisce ogni volta obiettivo, piano e proposte in attesa.",
+    "Everything stays in one SQLite file. An assistant keeps nothing between chats: get_training_context gives it goal, plan, pending suggestions and your latest decisions each time.":
+      "Tutto resta in un solo file SQLite. Un assistente non conserva niente tra una chat e l'altra: get_training_context gli restituisce ogni volta obiettivo, piano, proposte in attesa e le tue ultime decisioni.",
     "Drop the sample files into the inbox": "Metti i file di prova nell'inbox",
     "Open both folders and drag the files from “Try these files” into “Inbox”. Within seconds they appear in the library, with a notice for the new bests.":
       "Apri le due cartelle e trascina i file da “Try these files” a “Inbox”. In pochi secondi compaiono nell'archivio, con un avviso per i nuovi record.",
@@ -503,8 +523,12 @@
     "Look at your progress": "Guarda i tuoi progressi",
     "Personal bests, training load (fitness, fatigue, form), weeks that rose too fast, and the routes map.": "Record personali, carico (forma fisica, fatica, forma del giorno), settimane cresciute troppo e mappa dei percorsi.",
     "Run the example assistant": "Avvia l'assistente di esempio",
-    "A real MCP client with fixed rules instead of a language model: it reads what an AI assistant reads and proposes a plan change, so you can see the mechanics.":
-      "Un vero client MCP con regole fisse al posto di un modello linguistico: legge ciò che legge un assistente AI e propone una modifica al piano, così vedi il meccanismo.",
+    "A real MCP client with fixed rules instead of a language model: it reads what an AI assistant reads, proposes a plan change and answers a diary question, so you can see the mechanics.":
+      "Un vero client MCP con regole fisse al posto di un modello linguistico: legge ciò che legge un assistente AI, propone una modifica al piano e risponde a una domanda del diario, così vedi il meccanismo.",
+    "Diary answer saved: keep or dismiss it in Diary.": "Risposta salvata nel diario: tienila o scartala in Diario.",
+    "Reads your open diary questions.": "Legge le domande aperte del diario.",
+    "Reads speed per heartbeat on easy runs.": "Legge la velocità per battito nelle corse facili.",
+    "Suggests an answer in the diary. You keep or dismiss it.": "Propone una risposta nel diario. Tu la tieni o la scarti.",
     "Decide on the suggestion": "Decidi sulla proposta",
     "In Plan, compare before and after, keep only the changes you want, write a note, approve. It becomes a new plan version; the old one stays.":
       "Nel Piano confronta prima e dopo, tieni solo le modifiche che vuoi, scrivi una nota, approva. Diventa una nuova versione; la vecchia resta.",

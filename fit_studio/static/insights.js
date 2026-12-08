@@ -19,13 +19,51 @@ function recordChip(record) {
   return `<li class="record-chip ${best ? "best" : ""}"><strong>${escape(t(record.label))}</strong><span>${escape(value)}</span><small>${escape(tag)}</small></li>`;
 }
 
+const paceOf = (mps) => { const seconds = Math.round(1000 / mps); return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`; };
+
+// Reasons worth a line in the detail; the others (no heart rate, under 40 minutes...) stay silent here.
+function driftReason(drift) {
+  const reasons = drift.reasons || [];
+  if (reasons.includes("structured_session")) return t("Aerobic decoupling not given: this is a structured session, and intervals change it.");
+  if (reasons.includes("not_steady")) return t(drift.basis === "power" ? "Aerobic decoupling not given: average power changed by {pct}% between the two halves." : "Aerobic decoupling not given: average speed changed by {pct}% between the two halves.", { pct: nf.format(Math.abs(drift.output_change_pct)) });
+  if (reasons.includes("low_coverage")) return t("Aerobic decoupling not given: one half has too few samples.");
+  return null;
+}
+
 function driftLine(drift) {
-  const pace = (mps) => { const seconds = 1000 / mps; return `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, "0")}/km`; };
-  const show = (half) => drift.basis === "power" ? `${integer.format(half.power)} W` : pace(half.speed);
+  if (!drift.valid) {
+    const reason = driftReason(drift);
+    return reason ? `<p class="drift-reason">${escape(reason)}</p>` : "";
+  }
+  const show = (half) => drift.basis === "power" ? `${integer.format(half.power)} W` : `${paceOf(half.speed)}/km`;
   const level = drift.pct < 5 ? "good" : drift.pct < 10 ? "mid" : "high";
   return `<div class="drift-card ${level}"><div><small>${escape(t("Aerobic decoupling"))}</small><strong>${escape(nf.format(drift.pct))}%</strong></div>
     <p>${escape(t("First half {a} at {ha} bpm, second half {b} at {hb} bpm, over {n} minutes after a 10-minute warm-up.", { a: show(drift.first_half), ha: drift.first_half.bpm, b: show(drift.second_half), hb: drift.second_half.bpm, n: drift.analysed_minutes }))}
-    ${escape(drift.pct < 5 ? t("Under 5%: steady and aerobic.") : t("5% or more: heart rate rose for the same output. Heat, hills, fatigue or a pace too fast for the distance can cause it."))}</p></div>`;
+    ${escape(drift.pct < 5 ? t("Under 5%: heart rate stayed in step with the output.") : t("5% or more: heart rate rose for the same output. Heat, hills, fatigue or a pace too fast for the distance can cause it."))}</p></div>`;
+}
+
+function targetText(target) {
+  if (!target) return "—";
+  switch (target.type) {
+    case "speed": return `${paceOf(target.high)}–${paceOf(target.low)}/km`;
+    case "hr": return `${target.low}–${target.high} bpm`;
+    case "power": return `${target.low}–${target.high} W`;
+    case "hr_pct_max": return t("{low}–{high}% of max HR", target);
+    case "power_pct_ftp": return t("{low}–{high}% of FTP", target);
+    default: return target.zone ? t("Zone {n}", { n: target.zone }) : "—";
+  }
+}
+
+function repsTable(workout, reps) {
+  const power = workout.sport === "cycling";
+  const rows = reps.reps.map((r) => `<tr><td>${r.rep}</td><td>${escape(distance(r.dist_m))}</td><td>${numeric(r.dur_s) ? escape(clockText(r.dur_s)) : "—"}</td>
+    <td>${power ? (numeric(r.power_avg) ? `${integer.format(r.power_avg)} W` : "—") : numeric(r.speed_mps) ? `${paceOf(r.speed_mps)}/km` : "—"}</td>
+    <td>${numeric(r.fc_avg) ? integer.format(r.fc_avg) : "—"}</td><td>${escape(targetText(r.target))}</td>
+    <td>${numeric(r.in_target_pct) ? `<span class="in-target${r.in_target_pct >= 80 ? " good" : ""}">${r.in_target_pct}%</span>` : "—"}</td></tr>`).join("");
+  const title = reps.name ? t("Structured workout: {name}", { name: reps.name }) : t("Structured workout");
+  return `<div class="insight-block"><h3 class="detail-section-title">${escape(title)} · ${escape(t("{n} reps", { n: reps.reps.length }))}</h3>
+    <div class="table-wrap"><table class="lap-table"><thead><tr><th>REP</th><th>${escape(t("DISTANCE"))}</th><th>TIME</th><th>${power ? "W" : "/KM"}</th><th>BPM</th><th>${escape(t("TARGET"))}</th><th>${escape(t("IN TARGET"))}</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="chart-note">${escape(t("Work steps as the watch recorded them. In target: share of the rep's active time inside the range."))}</p></div>`;
 }
 
 async function loadInsights(workout) {
@@ -39,6 +77,8 @@ async function loadInsights(workout) {
     const parts = [];
     const notable = records.records.filter((r) => r.rank <= 3 || r.personal_best_when_set);
     if (notable.length) parts.push(`<div class="insight-block"><h3 class="detail-section-title">${escape(t("Best efforts in this workout"))}</h3><ul class="record-chips">${notable.map(recordChip).join("")}</ul></div>`);
+    const reps = workout.analysis?.reps;
+    if (reps?.reps?.length) parts.push(repsTable(workout, reps));
     const drift = workout.analysis?.drift;
     if (drift) parts.push(driftLine(drift));
     const clean = workout.analysis?.clean;
@@ -75,18 +115,18 @@ $("#detail-card").addEventListener("change", async (event) => {
 function gapChart(result) {
   const points = result.points;
   if (points.length < 2) return `<p class="muted-line">${escape(t("Not enough distance samples in both workouts to compare."))}</p>`;
-  const width = 500, height = 170, left = 44, right = 12, top = 14, bottom = 140;
+  const width = 500, height = 196, left = 44, right = 12, top = 26, bottom = 150;
   const gaps = points.map((p) => p.gap_s);
   const extent = Math.max(5, ...gaps.map(Math.abs)) * 1.1;
   const x = (m) => left + m / result.common_m * (width - left - right);
   const y = (g) => top + (g + extent) / (2 * extent) * (bottom - top);
   const line = points.map((p) => `${x(p.m).toFixed(1)},${y(p.gap_s).toFixed(1)}`).join(" ");
   const labels = [-extent, 0, extent].map((g) => `<text class="overview-axis" x="${left - 6}" y="${y(g) + 3}" text-anchor="end">${g === 0 ? "0" : `${g < 0 ? "−" : "+"}${clockText(Math.abs(g))}`}</text>`).join("");
-  const km = [0, .5, 1].map((f) => `<text class="overview-axis" x="${x(result.common_m * f)}" y="${height - 8}" text-anchor="middle">${nf.format(result.common_m * f / 1000)} km</text>`).join("");
+  const km = [0, .5, 1].map((f) => `<text class="overview-axis" x="${x(result.common_m * f)}" y="${height - 6}" text-anchor="${["start", "middle", "end"][f * 2]}">${nf.format(result.common_m * f / 1000)} km</text>`).join("");
   const last = points.at(-1).gap_s;
   return `<svg class="gap-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escape(t("Time gap by distance: at the end this workout is {gap}.", { gap: gapText(last) }))}">
     <line class="overview-grid" x1="${left}" x2="${width - right}" y1="${y(0)}" y2="${y(0)}"/>${labels}${km}
-    <text class="gap-side" x="${width - right}" y="${top + 10}" text-anchor="end">${escape(t("this workout ahead"))}</text><text class="gap-side" x="${width - right}" y="${bottom - 4}" text-anchor="end">${escape(t("this workout behind"))}</text>
+    <text class="gap-side" x="${width - right}" y="${top - 12}" text-anchor="end">${escape(t("this workout ahead"))} ↑</text><text class="gap-side" x="${width - right}" y="${bottom + 18}" text-anchor="end">${escape(t("this workout behind"))} ↓</text>
     <polyline class="gap-line" points="${line}"/></svg>`;
 }
 

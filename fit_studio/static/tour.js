@@ -34,7 +34,7 @@ const STEPS = [
     text: "Personal bests, training load (fitness, fatigue, form), weeks that rose too fast, and the routes map.",
     actions: [["view:progress", "Open Progress"]] },
   { id: "assistant", title: "Run the example assistant",
-    text: "A real MCP client with fixed rules instead of a language model: it reads what an AI assistant reads and proposes a plan change, so you can see the mechanics.",
+    text: "A real MCP client with fixed rules instead of a language model: it reads what an AI assistant reads, proposes a plan change and answers a diary question, so you can see the mechanics.",
     actions: [["assistant", "Run the example assistant"]] },
   { id: "decision", title: "Decide on the suggestion",
     text: "In Plan, compare before and after, keep only the changes you want, write a note, approve. It becomes a new plan version; the old one stays.",
@@ -63,13 +63,14 @@ function transcript(result) {
   if (!result) return "";
   const calls = result.transcript.map((c) => `<li><code>${escape(c.tool)}</code> ${escape(t(c.said))}</li>`).join("");
   const notes = result.notes.map((n) => `<li>${escape(n)}</li>`).join("");
-  const outcome = result.proposal?.id ? t("Suggestion saved: review it in Plan.") : result.proposal?.error ? t(result.proposal.message || result.proposal.error) : t("No suggestion this time.");
+  const outcome = [result.proposal?.id ? t("Suggestion saved: review it in Plan.") : result.proposal?.error ? t(result.proposal.message || result.proposal.error) : t("No suggestion this time."),
+    result.diary_answer?.id ? t("Diary answer saved: keep or dismiss it in Diary.") : ""].filter(Boolean).join(" ");
   return `<div class="tour-transcript"><h4>${escape(t("What it did"))}</h4><ol>${calls}</ol>${notes ? `<h4>${escape(t("What it found"))}</h4><ul>${notes}</ul>` : ""}<p><strong>${escape(outcome)}</strong></p></div>`;
 }
 
 function renderTour() {
   $("#flow-panel").innerHTML = `<h2 id="flow-title">${escape(t("How it works"))}</h2><ol class="flow-list">${FLOW.map(([who, what]) => `<li><strong>${escape(t(who))}</strong><span>${escape(t(what))}</span></li>`).join("")}</ol>
-    <p class="option-note">${escape(t("Everything stays in one SQLite file. An assistant keeps nothing between chats: get_training_context gives it goal, plan and pending suggestions each time."))}</p>`;
+    <p class="option-note">${escape(t("Everything stays in one SQLite file. An assistant keeps nothing between chats: get_training_context gives it goal, plan, pending suggestions and your latest decisions each time."))}</p>`;
   const done = STEPS.filter(isDone).length;
   const items = STEPS.map((step, index) => {
     const complete = isDone(step);

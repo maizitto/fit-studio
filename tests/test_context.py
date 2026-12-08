@@ -230,6 +230,28 @@ class McpStdio(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(activity["last_seen"], activity["items"][0]["at"])
         self.assertNotIn("unknown client", activity["clients"])
 
+    async def test_training_context_has_the_latest_decisions(self):
+        from fit_studio.mcp_server import build_server
+
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        store = LibraryStore(folder.name)
+        context = TrainingContext(store)
+        context.save("plan", 0, PLAN, "Start")
+        first = context.propose("plan", 1, shorter_tempo(), "Tempo felt hard", "assistant", [])
+        context.decide(first["id"], False, "Keep the tempo, my legs were tired from Sunday")
+        second = context.propose("plan", 1, shorter_tempo(), "Try again", "assistant", [])
+        store.close()
+        server = build_server(folder.name)
+        self.addCleanup(server._fit_store.close)
+        result = await server.call_tool("get_training_context", {})
+        content = result[0] if isinstance(result, tuple) else result
+        snapshot = json.loads(content[0].text)
+        self.assertEqual([p["id"] for p in snapshot["pending"]], [second["id"]])
+        [decision] = snapshot["recent_decisions"]
+        self.assertEqual((decision["status"], decision["decision_note"]),
+                         ("rejected", "Keep the tempo, my legs were tired from Sunday"))
+
     async def test_read_only_mode_has_no_write_tool(self):
         from fit_studio.mcp_server import build_server
 

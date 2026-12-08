@@ -24,11 +24,13 @@ import statistics
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from .analysis import _rows, clean_heart_rate, decoupling, hr_histogram, route_outline
+from .analysis import _active, _rows, clean_heart_rate, decoupling, hr_histogram, route_outline
+from .importers import refresh_swim_sets
+from .structured import executed_reps, steps_from_fit
 from .cleaning import distance_segments
 from .training import SPORT_ALIASES, local_day
 
-METHOD = 3  # bump when the rules above or in analysis.py change: cached results are recomputed
+METHOD = 4  # bump when the rules above or in analysis.py change: cached results are recomputed
 RUN_DISTANCES = [(1000, "1 km"), (1609.344, "1 mile"), (5000, "5 km"), (10000, "10 km"),
                  (21097.5, "Half marathon"), (42195, "Marathon")]
 # Men's outdoor world records in seconds, rounded down: anything faster is a measurement error.
@@ -167,7 +169,10 @@ def workout_bests(workout: dict) -> dict:
     histogram = hr_histogram(workout, fields, rows, heart)
     if histogram:
         bests["hr"] = histogram
-    drift = decoupling(workout, fields, rows, heart)
+    reps = executed_reps(workout, fields, rows, _active(workout))
+    if reps and reps["reps"]:
+        bests["reps"] = reps
+    drift = decoupling(workout, fields, rows, heart, structured=bool(reps and reps["steps_used"] > 1))
     if drift:
         bests["drift"] = drift
     bests["clean"] = {"hr_spikes": spikes, "distance_jumps": sum(jumps)}
@@ -177,9 +182,29 @@ def workout_bests(workout: dict) -> dict:
     return bests
 
 
+SWIM_SETS_METHOD = 2  # bump when importers.swim_sets changes: stored swims are rebuilt once
+
+
+def upgrade_swims(store) -> int:
+    """Rebuild the sets of swims stored by an earlier version from their kept laps and lengths."""
+    if store.setting("swim_sets_method") == SWIM_SETS_METHOD:
+        return 0
+    changed = []
+    for item in store.summaries():
+        if item.get("sport") == "swimming":
+            workout = store.get(item["id"])
+            if workout and refresh_swim_sets(workout):
+                changed.append(workout)
+    if changed:
+        store.replace_bodies(changed)
+    store.set_setting("swim_sets_method", SWIM_SETS_METHOD)
+    return len(changed)
+
+
 def fill_cache(store) -> int:
     """Compute best efforts for workouts that have none yet. Called after imports and at startup,
     so the Progress page does not wait for a whole library. Returns how many were computed."""
+    upgrade_swims(store)
     return _refresh_cache(store)
 
 
@@ -187,9 +212,68 @@ def _refresh_cache(store) -> int:
     missing = store.workouts_without_bests(METHOD)
     for start in range(0, len(missing), 100):
         chunk = missing[start:start + 100]
-        bodies = [store.get(workout_id) for workout_id in chunk]
+        bodies = [_with_steps(store, store.get(workout_id)) for workout_id in chunk]
         store.save_bests([(body["id"], METHOD, workout_bests(body)) for body in bodies if body])
     return len(missing)
+
+
+def _with_steps(store, workout: dict | None) -> dict | None:
+    """Earlier imports kept no workout steps: read them from the original FIT file,
+    only for workouts whose laps carry step numbers. Nothing is written back."""
+    if not workout:
+        return workout
+    source = workout.get("source_data")
+    if not isinstance(source, dict):
+        return workout
+    laps = source.get("lap")
+    if "workout_step" in source or not isinstance(laps, list) or not any(
+            isinstance(lap, dict) and isinstance(lap.get("wkt_step_index"), int) for lap in laps):
+        return workout
+    original = store.source(workout["id"])
+    if not original:
+        return workout
+    name, data = original
+    if name.lower().endswith(".gz"):
+        import gzip
+        try:
+            data = gzip.decompress(data)
+        except OSError:
+            return workout
+    if data[8:12] != b".FIT":
+        return workout
+    return {**workout, "source_data": {**source, **steps_from_fit(data)}}
+
+
+def _reps(value) -> dict | None:
+    """A cached structured-workout table, kept only if well formed."""
+    if not isinstance(value, dict) or not isinstance(value.get("reps"), list):
+        return None
+    keys = {"rep", "lap", "step", "name", "dur_s", "dist_m", "speed_mps", "fc_avg", "power_avg", "target", "in_target_pct"}
+    reps = []
+    for rep in value["reps"][:200]:
+        if not isinstance(rep, dict):
+            continue
+        clean = {k: rep.get(k) for k in keys}
+        if not all(clean[k] is None or _number(clean[k]) for k in keys - {"name", "target"}):
+            continue
+        target = clean["target"]
+        clean["target"] = ({k: v for k, v in target.items() if k in {"type", "low", "high", "zone"}
+                            and (isinstance(v, str) if k == "type" else _number(v))} if isinstance(target, dict) else None)
+        clean["name"] = clean["name"] if isinstance(clean["name"], str) else None
+        reps.append(clean)
+    name = value.get("name")
+    return {"source": value.get("source") if value.get("source") in {"workout_steps", "lap_step_numbers"} else None,
+            "name": name if isinstance(name, str) else None, "reps": reps}
+
+
+def _drift(value) -> dict | None:
+    if not isinstance(value, dict) or value.get("basis") not in {"speed", "power"}:
+        return None
+    reasons = [r for r in value.get("reasons") or [] if isinstance(r, str)]
+    if value.get("valid") is True and _number(value.get("pct")):
+        return {**value, "reasons": []}
+    return {"valid": False, "reasons": reasons, "basis": value["basis"],
+            **{k: value[k] for k in ("output_change_pct", "moving_minutes") if _number(value.get(k))}}
 
 
 def _clean(bests) -> dict:
@@ -198,9 +282,12 @@ def _clean(bests) -> dict:
         return {}
     result: dict[str, Any] = {kind: {key: value for key, value in table.items() if isinstance(key, str) and _number(value) and value > 0}
                               for kind, table in bests.items() if kind in {"run", "power", "hr"} and isinstance(table, dict)}
-    drift = bests.get("drift")
-    if isinstance(drift, dict) and _number(drift.get("pct")) and drift.get("basis") in {"speed", "power"}:
+    drift = _drift(bests.get("drift"))
+    if drift:
         result["drift"] = drift
+    reps = _reps(bests.get("reps"))
+    if reps and reps["reps"]:
+        result["reps"] = reps
     clean = bests.get("clean")
     if isinstance(clean, dict):
         result["clean"] = {key: value for key, value in clean.items() if key in {"hr_spikes", "distance_jumps"}
