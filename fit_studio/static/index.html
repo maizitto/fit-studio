@@ -12,6 +12,7 @@
   <script src="/static/app.js" defer></script>
   <script src="/static/plan.js" defer></script>
   <script src="/static/diary.js" defer></script>
+  <script src="/static/progress.js" defer></script>
 </head>
 <body>
   <svg class="icon-defs" aria-hidden="true"><defs>
@@ -34,6 +35,7 @@
     <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
     <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7V4h6l3 3h9v13H3V7Z"/></symbol>
     <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4m8-4v4"/></symbol>
+    <symbol id="i-trend" viewBox="0 0 24 24"><path d="m3 17 6-6 4 4 8-8m-6 0h6v6"/></symbol>
     <symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 2 3 7 7 3-7 3-3 7-3-7-7-3 7-3 3-7Z"/></symbol>
   </defs></svg>
 
@@ -44,6 +46,7 @@
       <button class="nav-item active" id="nav-library" aria-current="page"><svg><use href="#i-grid"/></svg>Library<span id="nav-count" class="nav-count">0</span></button>
       <button class="nav-item" id="nav-plan"><svg><use href="#i-calendar"/></svg>Plan<span id="nav-pending" class="nav-count" hidden>0</span></button>
       <button class="nav-item" id="nav-diary"><svg><use href="#i-file"/></svg>Diary</button>
+      <button class="nav-item" id="nav-progress"><svg><use href="#i-trend"/></svg>Progress</button>
       <button class="nav-item" id="nav-export"><svg><use href="#i-export"/></svg>Export<span class="nav-arrow">↗</span></button>
     </nav>
     <div class="sidebar-note" id="sidebar-note"><span class="note-dot"></span><strong>Saved locally</strong><p>Your library is stored on this computer and kept between restarts.</p></div>
@@ -55,14 +58,14 @@
     <header class="topbar"><span class="breadcrumb">FIT Studio <span>/</span> <b id="breadcrumb-page">Library</b></span><span class="privacy-label"><svg><use href="#i-lock"/></svg>Local</span></header>
     <div class="page">
       <section id="library-view">
-        <div class="page-heading"><div><span class="page-index">(01) Library</span><h1>Workouts</h1><p class="page-description">Import FIT and JSON files, check the data and export sessions.</p></div><div class="heading-actions"><button class="button button-quiet" id="demo-button"><svg><use href="#i-spark"/></svg>Load example</button><button class="button button-dark" id="import-button"><svg><use href="#i-plus"/></svg>Import files</button></div></div>
+        <div class="page-heading"><div><span class="page-index">(01) Library</span><h1>Workouts</h1><p class="page-description">Import FIT, GPX, TCX and JSON files or a Strava export, check the data and export sessions.</p></div><div class="heading-actions"><button class="button button-quiet" id="demo-button"><svg><use href="#i-spark"/></svg>Load example</button><button class="button button-dark" id="import-button"><svg><use href="#i-plus"/></svg>Import files</button></div></div>
 
         <div id="drop-zone" class="drop-zone" role="region" aria-label="Import workouts">
           <div class="drop-illustration"><span class="paper paper-back"></span><span class="paper paper-front"><svg><use href="#i-upload"/></svg></span></div>
-          <div class="drop-copy"><h2>Import files or folders</h2><p>Drag files here or choose a folder.</p><div class="file-tags"><span>.FIT</span><span>.JSON</span><span>.JSONL</span></div></div>
+          <div class="drop-copy"><h2>Import files or folders</h2><p>Drag files here or choose a folder.</p><div class="file-tags"><span>.FIT</span><span>.GPX</span><span>.TCX</span><span>.ZIP</span><span>.JSON</span></div></div>
           <button class="button button-outline" id="folder-button"><svg><use href="#i-folder"/></svg>Choose folder</button>
         </div>
-        <input type="file" id="file-input" multiple accept=".fit,.json,.jsonl,.ndjson" hidden>
+        <input type="file" id="file-input" multiple accept=".fit,.gpx,.tcx,.gz,.zip,.json,.jsonl,.ndjson" hidden>
         <input type="file" id="folder-input" multiple webkitdirectory hidden>
         <div id="import-progress" class="import-progress" role="status" hidden><span class="spinner"></span><span id="import-progress-text">Importing…</span></div>
         <div id="import-report" class="import-report" hidden></div>
@@ -82,8 +85,8 @@
         <div class="workspace-grid" id="workspace-grid">
           <section class="library-card" aria-labelledby="library-title">
             <div class="section-heading"><div><h2 id="library-title">Sessions <span id="list-count">0</span></h2><p id="list-subtitle"></p></div><button class="text-button" id="export-selection">Export <span id="selection-count">0</span><svg><use href="#i-arrow"/></svg></button></div>
-            <div class="filters"><label class="search-field"><svg><use href="#i-search"/></svg><input id="search-input" type="search" placeholder="Search sessions" aria-label="Search sessions"></label><select id="sport-filter" aria-label="Filter by sport"><option value="">All sports</option></select><button class="filter-toggle" id="date-toggle" aria-expanded="false">Dates <span>⌄</span></button></div>
-            <div class="date-filters" id="date-filters" hidden><label>From<input type="date" id="date-from"></label><label>To<input type="date" id="date-to"></label><button class="text-button" id="clear-filters">Clear filters</button></div>
+            <div class="filters"><label class="search-field"><svg><use href="#i-search"/></svg><input id="search-input" type="search" placeholder="Search sessions and notes" aria-label="Search sessions and notes"></label><select id="sport-filter" aria-label="Filter by sport"><option value="">All sports</option></select><button class="filter-toggle" id="date-toggle" aria-expanded="false">Filters <span>⌄</span></button></div>
+            <div class="date-filters" id="date-filters" hidden><label>From<input type="date" id="date-from"></label><label>To<input type="date" id="date-to"></label><label>Min km<input type="number" id="km-min" min="0" step="0.5" inputmode="decimal"></label><label>Max km<input type="number" id="km-max" min="0" step="0.5" inputmode="decimal"></label><label class="check-filter"><input type="checkbox" id="feel-only">With effort or note</label><button class="text-button" id="clear-filters">Clear filters</button></div>
             <div class="table-wrap" id="workout-table-wrap"><table class="workout-table"><thead><tr><th class="check-cell"><input type="checkbox" id="select-all" aria-label="Select all filtered sessions"></th><th>SESSION</th><th>DISTANCE</th><th>TIME</th><th class="status-column">DATA</th></tr></thead><tbody id="workout-rows"></tbody></table></div>
             <div class="empty-library" id="empty-library"><div class="empty-orbit"><svg><use href="#i-grid"/></svg></div><h3>No workouts yet</h3><p>Import files or load the example data.</p><button class="text-button" id="empty-demo">Load example<svg><use href="#i-arrow"/></svg></button></div>
             <div id="empty-filter" class="empty-filter" hidden>No sessions match the filters.</div>
@@ -95,7 +98,7 @@
       </section>
 
       <section id="export-view" hidden>
-        <div class="page-heading"><div><span class="page-index">(04) Export</span><h1>Export</h1><p class="page-description">Choose the format and the data to include.</p></div><button class="button button-outline" id="back-library">← Back to library</button></div>
+        <div class="page-heading"><div><span class="page-index">(05) Export</span><h1>Export</h1><p class="page-description">Choose the format and the data to include.</p></div><button class="button button-outline" id="back-library">← Back to library</button></div>
         <div class="export-layout"><div class="export-options">
           <section class="panel"><div class="panel-number">01</div><h2>Selection</h2><p id="export-summary">Select workouts in the library.</p><div id="export-sport-summary" class="export-sport-summary"></div><button class="text-button" id="change-selection">Change selection<svg><use href="#i-arrow"/></svg></button></section>
           <section class="panel"><div class="panel-number">02</div><h2>Detail level</h2><label class="profile-option"><input type="radio" name="profile" value="compact" checked><span><strong>Compact for AI</strong><small>Sessions, laps, units and data quality.</small></span></label><label class="profile-option"><input type="radio" name="profile" value="detailed"><span><strong>Detailed</strong><small>Adds samples and decoded source data.</small></span></label></section>
@@ -128,6 +131,14 @@
           <p class="option-note">Add workouts as evidence from the workout detail in the Library. Assistants can read the diary over MCP but cannot write it.</p>
         </form>
         <div id="question-list"></div>
+      </section>
+
+      <section id="progress-view" hidden>
+        <div class="page-heading"><div><span class="page-index">(04) Progress</span><h1>Progress</h1><p class="page-description">Personal bests and aerobic efficiency, computed from your workouts. Assistants read the same numbers.</p></div>
+          <div class="range-switch" role="group" aria-label="Period"><button class="chip-button" data-range="">All time</button><button class="chip-button" data-range="12">12 months</button><button class="chip-button" data-range="3">3 months</button></div></div>
+        <section class="panel" id="records-panel" aria-label="Personal bests"></section>
+        <section class="panel" id="efficiency-panel" aria-label="Efficiency"></section>
+        <section class="panel" id="power-panel" aria-label="Cycling power"></section>
       </section>
 
       <section id="plan-view" hidden>

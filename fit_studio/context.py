@@ -10,6 +10,8 @@ Rules, enforced here and not in prompts:
 """
 from __future__ import annotations
 
+from typing import Any
+
 import json
 import uuid
 from collections import Counter
@@ -63,7 +65,7 @@ def normalize(target: str, content) -> dict:
     if target not in MODELS:
         raise ContextError("unknown_target", "Target must be 'goal' or 'plan'.", 422)
     try:
-        model = MODELS[target].model_validate(content)
+        model = MODELS[target].model_validate(content)  # type: ignore[attr-defined]
     except ValidationError as error:
         problems = "; ".join(f"{'.'.join(map(str, e['loc'])) or target}: {e['msg']}" for e in error.errors()[:5])
         raise ContextError("invalid_content", f"Invalid {target}: {problems}", 422) from None
@@ -176,7 +178,7 @@ class TrainingContext:
 
     # -- Owner edits ---------------------------------------------------------
 
-    def save(self, target: str, base_version: int, content, reason: str) -> dict:
+    def save(self, target: str, base_version: Any, content, reason: str) -> dict:
         """Direct edit by the owner from the dashboard."""
         data = normalize(target, content)
         reason = _reason(reason, "Edited in the dashboard")
@@ -185,7 +187,7 @@ class TrainingContext:
             version = self._write_revision(target, base_version, data, reason, "owner", None)
         return {"target": target, "version": version}
 
-    def restore(self, target: str, version: int, base_version: int) -> dict:
+    def restore(self, target: str, version: Any, base_version: Any) -> dict:
         """Owner brings back an earlier version: it is written again as a new version."""
         if target not in MODELS:
             raise ContextError("unknown_target", "Target must be 'goal' or 'plan'.", 422)
@@ -235,7 +237,8 @@ class TrainingContext:
                                         evidence).fetchone()[0]
                 if found != len(evidence):
                     raise ContextError("invalid_evidence", "Some evidence workout ids are not in the library.", 422)
-            if self.current(target) and self.current(target)["content"] == data:
+            current = self.current(target)
+            if current and current["content"] == data:
                 raise ContextError("no_change", f"The proposed {target} is identical to the current one.", 422)
             created = datetime.now(timezone.utc)
             proposal_id = str(uuid.uuid4())

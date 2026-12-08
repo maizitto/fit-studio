@@ -6,6 +6,7 @@ import json
 import os
 import sys
 import tempfile
+import threading
 from datetime import date, datetime
 from pathlib import Path
 from urllib.parse import quote, urlparse
@@ -20,12 +21,15 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from . import __version__
 from .context import ContextError, TrainingContext
 from .diary import Diary
-from .demo import demo_workouts, seed_demo_context
+from .demo import demo_workouts, seed_demo_context, seed_demo_feel
 from .exports import build_export
+from .formats import archive_members
 from .importers import ImportProblem, parse_upload
-from .pack import build_pack, to_markdown
+from .pack import HEADINGS, build_pack, to_markdown
+from .planexport import plan_calendar, workouts_zip
+from .records import efficiency, fill_cache, records
 from .splits import SplitProblem, custom_splits
-from .store import MAX_WORKOUTS, BackupProblem, LibraryFull, LibraryStore, default_data_dir
+from .store import MAX_WORKOUTS, BackupProblem, FeelProblem, LibraryFull, LibraryStore, default_data_dir
 from .training import Training
 from .watcher import FolderWatcher
 from .zones import MAX_MAX_HR, MIN_MAX_HR, ZONE_BOUNDS_PCT, check_max_hr, time_in_zones
@@ -36,8 +40,17 @@ RUN_SCRIPT = PACKAGE.parent / "run.py"  # present in a downloaded copy, absent w
 IN_CHECKOUT = RUN_SCRIPT.is_file() and (PACKAGE.parent / "pyproject.toml").is_file()
 MAX_FILE_BYTES = 32 * 1024 * 1024
 MAX_BACKUP_BYTES = 2 * 1024 * 1024 * 1024
+MAX_ARCHIVE_BYTES = 2 * 1024 * 1024 * 1024
 MAX_JSON_BYTES = 1024 * 1024
 LOCAL_HOSTS = ["127.0.0.1", "localhost", "[::1]"]
+
+
+def _quietly(function, *args):
+    """Run a cache fill; a failure there must never fail an import or the startup."""
+    try:
+        return function(*args)
+    except Exception:  # noqa: BLE001 - the cache is rebuilt on the next read
+        return None
 
 
 def create_app(data_dir: Path | str | None = None, watch: Path | str | None = None) -> FastAPI:
@@ -49,6 +62,8 @@ def create_app(data_dir: Path | str | None = None, watch: Path | str | None = No
         app.state.watcher = FolderWatcher(store, watch)
         app.state.watcher.start()
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOCAL_HOSTS)
+    # Best efforts for workouts imported by an older version, computed once in the background.
+    threading.Thread(target=_quietly, args=(fill_cache, store), name="fit-studio-bests", daemon=True).start()
 
     @app.middleware("http")
     async def local_requests(request: Request, call_next):
@@ -93,7 +108,18 @@ def create_app(data_dir: Path | str | None = None, watch: Path | str | None = No
         if item is None:
             raise HTTPException(404, "Workout not found.")
         # Full decoded sources are available only through the explicit detailed export.
-        return {k: v for k, v in item.items() if k != "source_data"}
+        return {k: v for k, v in item.items() if k != "source_data"} | {"feel": store.feel(workout_id)}
+
+    @app.put("/api/workouts/{workout_id}/feel")
+    async def put_feel(workout_id: str, request: Request):
+        body = await json_body(request)
+        try:
+            saved = store.set_feel(workout_id, body.get("rpe"), body.get("note", ""))
+        except FeelProblem as error:
+            raise HTTPException(422, str(error)) from None
+        if saved is None:
+            raise HTTPException(404, "Workout not found.")
+        return saved
 
     @app.get("/api/workouts/{workout_id}/splits")
     def splits(workout_id: str, every_m: float | None = None, every_s: float | None = None):
@@ -141,10 +167,48 @@ def create_app(data_dir: Path | str | None = None, watch: Path | str | None = No
         return Response(data, media_type="application/octet-stream", headers={
             "Content-Disposition": f"attachment; filename*=UTF-8''{quote(safe)}"})
 
+    def import_archive(path: str) -> dict:
+        """Each supported file in the ZIP is imported on its own, with its own stored original."""
+        added, duplicates, errors, files = [], 0, [], 0
+        for name, raw, hint in archive_members(path):
+            files += 1
+            if isinstance(raw, ImportProblem):
+                errors.append({"file": name, "message": str(raw)})
+                continue
+            try:
+                result = store.add(parse_upload(raw, name, hint), (hashlib.sha256(raw).hexdigest(), name, raw))
+            except (ImportProblem, LibraryFull) as error:
+                errors.append({"file": name, "message": str(error)})
+                if isinstance(error, LibraryFull):
+                    break
+                continue
+            added += result["added"]
+            duplicates += result["duplicates"]
+        _quietly(fill_cache, store)
+        return {"added": added, "duplicates": duplicates, "errors": errors[:200], "files": files}
+
     @app.post("/api/import")
     async def import_file(request: Request, filename: str):
         if not filename or len(filename) > 1024:
             raise HTTPException(400, "Invalid file name.")
+        if filename.lower().endswith(".zip"):
+            handle, name = tempfile.mkstemp(prefix=".import-", suffix=".zip", dir=store.data_dir)
+            try:
+                size = 0
+                with os.fdopen(handle, "wb") as upload:
+                    async for chunk in request.stream():
+                        size += len(chunk)
+                        if size > MAX_ARCHIVE_BYTES:
+                            raise HTTPException(413, "The archive is larger than 2 GB.")
+                        upload.write(chunk)
+                if not size:
+                    raise HTTPException(400, "The file is empty.")
+                try:
+                    return await run_in_threadpool(import_archive, name)
+                except ImportProblem as error:
+                    raise HTTPException(422, str(error)) from None
+            finally:
+                Path(name).unlink(missing_ok=True)
         data = bytearray()
         async for chunk in request.stream():
             data.extend(chunk)
@@ -157,7 +221,9 @@ def create_app(data_dir: Path | str | None = None, watch: Path | str | None = No
             # Parsing is CPU-bound; keep the event loop responsive during a FIT import.
             parsed = await run_in_threadpool(parse_upload, raw, filename)
             source = (hashlib.sha256(raw).hexdigest(), Path(filename).name, raw)
-            return await run_in_threadpool(store.add, parsed, source)
+            result = await run_in_threadpool(store.add, parsed, source)
+            await run_in_threadpool(_quietly, fill_cache, store)
+            return result
         except (ImportProblem, LibraryFull) as error:
             raise HTTPException(422, str(error)) from None
 
@@ -165,6 +231,7 @@ def create_app(data_dir: Path | str | None = None, watch: Path | str | None = No
     def demo():
         workouts = demo_workouts()
         result = store.add(workouts)
+        seed_demo_feel(store, workouts)
         result["example_plan"] = seed_demo_context(app.state.context, [w["id"] for w in workouts if w["sport"] == "running"])
         return result
 
@@ -290,9 +357,43 @@ def create_app(data_dir: Path | str | None = None, watch: Path | str | None = No
     def adherence():
         return training.adherence()
 
+    @app.get("/api/plan/calendar.ics")
+    def plan_ics(lang: str = "en"):
+        plan = context.current("plan")
+        if not plan or not plan["content"].get("sessions"):
+            raise HTTPException(404, "There is no plan to export.")
+        names = HEADINGS["it"]["sports"] if lang == "it" else {}
+        names = {key: value.capitalize() for key, value in names.items()} or \
+            {key: key.capitalize() for key in ["running", "cycling", "swimming", "walking", "hiking", "strength", "other"]}
+        return Response(plan_calendar(plan, names), media_type="text/calendar; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="fit-studio-plan-v{plan["version"]}.ics"'})
+
+    @app.get("/api/plan/workouts.zip")
+    def plan_workouts(all: bool = False):
+        plan = context.current("plan")
+        today = datetime.now().date().isoformat()
+        sessions = [s for s in (plan["content"].get("sessions", []) if plan else []) if all or s["date"] >= today]
+        if not plan or not sessions:
+            raise HTTPException(404, "There are no upcoming sessions in the plan.")
+        return Response(workouts_zip(sessions), media_type="application/zip",
+                        headers={"Content-Disposition": f'attachment; filename="fit-studio-workouts-v{plan["version"]}.zip"'})
+
     @app.get("/api/summary/weekly")
     def weekly(weeks: int = 8):
         return training.weekly(weeks)
+
+    # -- Records and efficiency ----------------------------------------------------
+
+    @app.get("/api/records")
+    async def get_records(months: int | None = None):
+        if months is not None and not 1 <= months <= 120:
+            raise HTTPException(400, "months must be between 1 and 120.")
+        # The first call computes best efforts for every run and ride; keep the event loop free.
+        return await run_in_threadpool(records, store, months)
+
+    @app.get("/api/trends/efficiency")
+    def get_efficiency(months: int = 12):
+        return efficiency(store, months)
 
     # -- Backup and restore -------------------------------------------------------
 

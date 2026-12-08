@@ -54,7 +54,7 @@ class PackTests(unittest.TestCase):
         self.assertIn("Solo riepiloghi", italian)
 
     def test_cells_cannot_break_the_table(self):
-        store, context = self.parts[0], self.parts[1]
+        context = self.parts[1]
         plan = context.current("plan")
         sessions = plan["content"]["sessions"] + [{"date": "2026-12-09", "sport": "running", "minutes": 30, "description": "a | b\nc"}]
         context.save("plan", plan["version"], {"sessions": sessions}, "Pipe")

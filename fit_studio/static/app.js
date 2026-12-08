@@ -46,10 +46,14 @@ function filteredWorkouts() {
   const query = $("#search-input").value.trim().toLocaleLowerCase();
   const sport = $("#sport-filter").value;
   const from = $("#date-from").value, to = $("#date-to").value;
+  const kmMin = parseFloat($("#km-min").value), kmMax = parseFloat($("#km-max").value), feelOnly = $("#feel-only").checked;
   return state.workouts.filter((workout) => {
+    const km = numeric(workout.session.dist_m) ? workout.session.dist_m / 1000 : null;
+    if ((Number.isFinite(kmMin) && (km === null || km < kmMin)) || (Number.isFinite(kmMax) && (km === null || km > kmMax))) return false;
+    if (feelOnly && !workout.feel) return false;
     const localDate = new Date(workout.ts);
     const day = `${localDate.getFullYear()}-${String(localDate.getMonth() + 1).padStart(2, "0")}-${String(localDate.getDate()).padStart(2, "0")}`;
-    const haystack = `${sportName(workout.sport)} ${formatDate(workout.ts, true)} ${workout.provenance?.file || ""}`.toLocaleLowerCase();
+    const haystack = `${sportName(workout.sport)} ${formatDate(workout.ts, true)} ${workout.provenance?.file || ""} ${workout.feel?.note || ""}`.toLocaleLowerCase();
     return (!sport || workout.sport === sport) && (!query || haystack.includes(query)) && (!from || day >= from) && (!to || day <= to);
   });
 }
@@ -90,7 +94,7 @@ function renderLibrary() {
   $("#list-subtitle").textContent = state.workouts.length ? t("Select the sessions to export.") : "";
   $("#workout-rows").innerHTML = list.slice(0, state.limit).map((workout) => `<tr class="${workout.id === state.activeId ? "active" : ""}">
     <td class="check-cell"><input type="checkbox" data-select="${escape(workout.id)}" ${state.selected.has(workout.id) ? "checked" : ""} aria-label="Select ${escape(sportName(workout.sport))} on ${escape(formatDate(workout.ts, true))}"></td>
-    <td><button class="workout-open" data-open="${escape(workout.id)}">${sportIcon(workout.sport)}<span><strong>${escape(sportName(workout.sport))}${isDemo(workout) ? '<span class="example-tag">EXAMPLE</span>' : ""}</strong><small>${escape(formatDate(workout.ts))} · ${escape(formatTime(workout.ts))}</small></span></button></td>
+    <td><button class="workout-open" data-open="${escape(workout.id)}">${sportIcon(workout.sport)}<span><strong>${escape(sportName(workout.sport))}${isDemo(workout) ? '<span class="example-tag">EXAMPLE</span>' : ""}</strong><small>${escape(formatDate(workout.ts))} · ${escape(formatTime(workout.ts))}${workout.feel?.rpe ? ` · <span class="rpe-chip" title="${escape(t("Effort {n}/10", { n: workout.feel.rpe }))}">RPE ${workout.feel.rpe}</span>` : ""}${workout.feel?.note ? ` <span class="note-mark" title="${escape(workout.feel.note)}" data-user>✎</span>` : ""}</small></span></button></td>
     <td>${distance(workout.session.dist_m)}</td><td>${duration(workout.session.dur_s)}</td><td>${dataBadge(workout)}</td></tr>`).join("");
   const selectedVisible = list.filter((w) => state.selected.has(w.id)).length;
   $("#select-all").checked = list.length > 0 && selectedVisible === list.length;
@@ -180,7 +184,9 @@ function renderDetail() {
   const qualityNotes = issues.length ? issues.map((item) => `<div class="quality-note ${item.level === "info" ? "" : "warning"}">${icon(item.level === "info" ? "file" : "alert")}<span>${escape(t(item.message))}</span></div>`).join("") : `<div class="quality-note">${icon("check")}<span>No issues reported.</span></div>`;
   $("#detail-card").innerHTML = `<div class="detail-header">${sportIcon(w.sport)}<div><h2>${escape(sportName(w.sport))}${isDemo(w) ? ' <span class="example-tag">EXAMPLE</span>' : ""}</h2><small>${escape(formatDate(w.ts, true))} · ${escape(formatTime(w.ts))}</small></div>${dataBadge(listEntry)}</div>
     <div class="detail-stats"><div class="detail-stat"><small>Distance</small><strong>${metricValue(numeric(session.dist_m) ? session.dist_m / 1000 : null, "km")}</strong></div><div class="detail-stat"><small>Active time</small><strong>${escape(duration(session.dur_s))}</strong></div><div class="detail-stat"><small>Avg HR</small><strong>${metricValue(session.fc_avg, "bpm")}</strong></div></div>
+    ${feelSection(w.feel || {})}
     <section class="chart-section"><div class="chart-toolbar"><h3>Chart</h3>${[["fc", "HR"], ["pace", labelPace], ["power", "Power"]].map(([value, label]) => `<button class="chart-tab ${state.metric === value ? "active" : ""}" data-metric="${value}" aria-pressed="${state.metric === value}">${label}</button>`).join("")}</div><p class="chart-note" id="chart-note"></p><div id="workout-chart"></div></section>
+    ${routeSection(w)}
     <section class="zones-section" id="detail-zones" hidden></section>
     <section class="quality-section"><h3 class="detail-section-title">Data quality</h3>${qualityNotes}</section>
     ${lapTable(w)}
@@ -191,6 +197,68 @@ function renderDetail() {
   loadZones();
   window.afterDetail?.(w);
 }
+
+// The GPS track drawn from the samples, with no map tiles: nothing leaves this computer.
+function routeSection(w) {
+  const fields = w.samples?.fields || [];
+  const la = fields.indexOf("lat"), lo = fields.indexOf("lon"), di = fields.indexOf("distance_m");
+  if (la < 0 || lo < 0) return "";
+  const points = (w.samples.rows || []).filter((row) => numeric(row[la]) && numeric(row[lo]) && Math.abs(row[la]) <= 90 && Math.abs(row[lo]) <= 180);
+  if (points.length < 10) return "";
+  const step = Math.ceil(points.length / 900);
+  const kept = points.filter((_, i) => i % step === 0 || i === points.length - 1);
+  const midLat = kept.reduce((sum, row) => sum + row[la], 0) / kept.length;
+  const scaleX = Math.cos(midLat * Math.PI / 180);
+  const xs = kept.map((row) => row[lo] * scaleX), ys = kept.map((row) => -row[la]);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  const span = Math.max(maxX - minX, maxY - minY) || 1e-6;
+  const size = 300, pad = 14, unit = (size - 2 * pad) / span;
+  const width = Math.max(120, (maxX - minX) * unit + 2 * pad), height = Math.max(120, (maxY - minY) * unit + 2 * pad);
+  const px = (i) => (pad + (xs[i] - minX) * unit + (width - 2 * pad - (maxX - minX) * unit) / 2).toFixed(1);
+  const py = (i) => (pad + (ys[i] - minY) * unit + (height - 2 * pad - (maxY - minY) * unit) / 2).toFixed(1);
+  const path = kept.map((_, i) => `${i ? "L" : "M"}${px(i)} ${py(i)}`).join("");
+  let markers = "";
+  if (di >= 0) {
+    let next = 1000;
+    kept.forEach((row, i) => {
+      if (numeric(row[di]) && row[di] >= next) {
+        markers += `<g class="route-km"><circle cx="${px(i)}" cy="${py(i)}" r="7"/><text x="${px(i)}" y="${(+py(i) + 3).toFixed(1)}" text-anchor="middle">${next / 1000}</text></g>`;
+        next += Math.max(1000, Math.ceil(row[di] / 1000 / 12) * 1000);
+      }
+    });
+  }
+  const last = kept.length - 1;
+  return `<section class="route-section"><h3 class="detail-section-title">${escape(t("Route"))}</h3>
+    <svg class="route-svg" viewBox="0 0 ${width.toFixed(0)} ${height.toFixed(0)}" role="img" aria-label="${escape(t("Route drawn from the GPS track"))}"><path class="route-line" d="${path}"/>${markers}<circle class="route-start" cx="${px(0)}" cy="${py(0)}" r="5"/><rect class="route-end" x="${(px(last) - 5).toFixed(1)}" y="${(py(last) - 5).toFixed(1)}" width="10" height="10" rx="2"/></svg>
+    <p class="chart-note">${escape(t("Drawn from the GPS track on this computer, without map tiles. ● start ■ finish, numbers are kilometres. GPS stays out of exports unless you include it."))}</p></section>`;
+}
+
+const RPE_WORDS = { 1: "Very easy", 3: "Easy", 5: "Moderate", 7: "Hard", 9: "Very hard", 10: "Maximal" };
+
+function feelSection(feel) {
+  const options = [["", "–"], ...Array.from({ length: 10 }, (_, i) => [String(i + 1), String(i + 1)])].map(([value, label]) =>
+    `<label class="rpe-option" title="${escape(value ? `${value}${RPE_WORDS[value] ? ` · ${t(RPE_WORDS[value])}` : ""}` : t("No rating"))}"><input type="radio" name="rpe" value="${value}" ${String(feel.rpe ?? "") === value ? "checked" : ""}><span>${label}</span></label>`).join("");
+  return `<section class="feel-section"><h3 class="detail-section-title">${escape(t("How it felt"))}</h3>
+    <form id="feel-form"><fieldset class="rpe-scale"><legend>${escape(t("Effort, 1 very easy · 10 maximal"))}</legend>${options}</fieldset>
+    <textarea id="feel-note" data-user maxlength="1000" rows="2" placeholder="${escape(t("Legs, sleep, weather, pain, how the plan felt…"))}">${escape(feel.note || "")}</textarea>
+    <div class="feel-actions"><small>${escape(t("Only you write this. Connected assistants can read it."))}</small><button class="button button-outline button-small" type="submit">${escape(t("Save"))}</button></div></form></section>`;
+}
+
+$("#detail-card").addEventListener("submit", async (event) => {
+  if (event.target.id !== "feel-form") return;
+  event.preventDefault();
+  const form = event.target, id = state.detail?.id;
+  const picked = form.querySelector("input[name=rpe]:checked")?.value;
+  const body = { rpe: picked ? Number(picked) : null, note: form.querySelector("#feel-note").value };
+  try {
+    const saved = await (await api(`/api/workouts/${encodeURIComponent(id)}/feel`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
+    const entry = state.workouts.find((w) => w.id === id);
+    if (entry) { if (saved.rpe != null || saved.note) entry.feel = { rpe: saved.rpe, note: saved.note }; else delete entry.feel; }
+    if (state.detail?.id === id) state.detail.feel = saved;
+    renderLibrary();
+    toast(saved.rpe != null || saved.note ? "Saved." : "Removed.");
+  } catch (error) { toast(error.message, true); }
+});
 
 const SPLIT_CHOICES = [["", "Saved splits"], ["m:400", "400 m"], ["m:500", "500 m"], ["m:1609.344", "1 mile"], ["m:2000", "2 km"], ["m:5000", "5 km"],
   ["s:60", "1 min"], ["s:300", "5 min"], ["s:600", "10 min"], ["custom", "Custom…"]];
@@ -401,9 +469,9 @@ function renderChart() {
 
 async function importFiles(allFiles) {
   if (state.importing) { toast("Please wait for the current import to finish."); return; }
-  const files = [...allFiles].filter((file) => /\.(fit|json|jsonl|ndjson)$/i.test(file.name));
+  const files = [...allFiles].filter((file) => /\.(fit|gpx|tcx|zip|json|jsonl|ndjson)(\.gz)?$/i.test(file.name) && !/\.zip\.gz$/i.test(file.name));
   const skipped = allFiles.length - files.length;
-  if (!files.length) { toast("No FIT, JSON or JSONL files in the selection.", true); return; }
+  if (!files.length) { toast("No FIT, GPX, TCX, ZIP or JSON files in the selection.", true); return; }
   state.importing = true;
   setImportBusy(true);
   let added = [], duplicates = 0; const errors = [];
@@ -412,10 +480,13 @@ async function importFiles(allFiles) {
       const file = files[i];
       $("#import-progress-text").textContent = t("Importing {i} of {n} · {file}", { i: i + 1, n: files.length, file: file.name });
       try {
-        if (file.size > 32 * 1024 * 1024) throw new Error("Exceeds the 32 MB per-file limit.");
+        const archive = /\.zip$/i.test(file.name);
+        if (file.size > (archive ? 2048 : 32) * 1024 * 1024) throw new Error(archive ? t("The archive is larger than 2 GB.") : t("Exceeds the 32 MB per-file limit."));
+        if (archive) $("#import-progress-text").textContent = t("Reading the archive {file}… large exports take a few minutes.", { file: file.name });
         const response = await api(`/api/import?filename=${encodeURIComponent(file.name)}`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file });
         const result = await response.json();
         added.push(...result.added); duplicates += result.duplicates;
+        for (const problem of result.errors || []) errors.push({ file: `${file.name} › ${problem.file}`, message: t(problem.message) });
       } catch (error) { errors.push({ file: file.name, message: error.message }); }
     }
     await refresh(added);
@@ -448,15 +519,16 @@ async function loadDemo() {
 
 function showView(view) {
   state.view = view;
-  for (const name of ["library", "plan", "diary", "export"]) {
+  for (const name of ["library", "plan", "diary", "progress", "export"]) {
     $(`#${name}-view`).hidden = view !== name;
     $(`#nav-${name}`).classList.toggle("active", view === name);
     if (view === name) $(`#nav-${name}`).setAttribute("aria-current", "page"); else $(`#nav-${name}`).removeAttribute("aria-current");
   }
-  $("#breadcrumb-page").textContent = t({ library: "Library", plan: "Plan", diary: "Diary", export: "Export" }[view]);
+  $("#breadcrumb-page").textContent = t({ library: "Library", plan: "Plan", diary: "Diary", progress: "Progress", export: "Export" }[view]);
   if (view === "export") schedulePreview();
   if (view === "plan") window.loadPlan?.();
   if (view === "diary") window.loadDiary?.();
+  if (view === "progress") window.loadProgress?.();
   history.replaceState(null, "", view === "library" ? location.pathname : `#${view}`);
   window.scrollTo({ top: 0, behavior: "instant" });
 }
@@ -540,9 +612,9 @@ $("#back-library").addEventListener("click", () => showView("library"));
 $("#change-selection").addEventListener("click", () => showView("library"));
 $("#export-selection").addEventListener("click", () => showView("export"));
 $("#download-button").addEventListener("click", downloadExport);
-for (const selector of ["#search-input", "#sport-filter", "#date-from", "#date-to"]) $(selector).addEventListener("input", () => { state.limit = 50; renderLibrary(); });
+for (const selector of ["#search-input", "#sport-filter", "#date-from", "#date-to", "#km-min", "#km-max", "#feel-only"]) $(selector).addEventListener("input", () => { state.limit = 50; renderLibrary(); });
 $("#date-toggle").addEventListener("click", () => { const hidden = !$("#date-filters").hidden; $("#date-filters").hidden = hidden; $("#date-toggle").setAttribute("aria-expanded", String(!hidden)); });
-$("#clear-filters").addEventListener("click", () => { for (const s of ["#search-input", "#sport-filter", "#date-from", "#date-to"]) $(s).value = ""; renderLibrary(); });
+$("#clear-filters").addEventListener("click", () => { for (const s of ["#search-input", "#sport-filter", "#date-from", "#date-to", "#km-min", "#km-max"]) $(s).value = ""; $("#feel-only").checked = false; renderLibrary(); });
 $("#load-more").addEventListener("click", () => { state.limit += 50; renderLibrary(); });
 $("#select-all").addEventListener("change", (event) => { for (const w of filteredWorkouts()) { if (event.target.checked) state.selected.add(w.id); else state.selected.delete(w.id); } renderLibrary(); });
 $("#workout-rows").addEventListener("click", (event) => { const button = event.target.closest("[data-open]"); if (button) openWorkout(button.dataset.open); });
@@ -594,7 +666,7 @@ window.addEventListener("dragover", (event) => { if ([...event.dataTransfer.type
 window.addEventListener("drop", (event) => event.preventDefault());
 window.addEventListener("hashchange", () => {
   const linked = location.hash.slice(1) || "library";
-  if (["library", "plan", "diary", "export"].includes(linked) && linked !== state.view) showView(linked);
+  if (["library", "plan", "diary", "progress", "export"].includes(linked) && linked !== state.view) showView(linked);
 });
 
 // -- Context pack --------------------------------------------------------------
@@ -662,6 +734,6 @@ refresh().then(() => {
   renderLibrary();
   // Links such as http://127.0.0.1:8765/#plan open a page directly.
   const linked = location.hash.slice(1);
-  if (["plan", "diary", "export"].includes(linked)) showView(linked);
+  if (["plan", "diary", "progress", "export"].includes(linked)) showView(linked);
   pollStatus();
 }).catch(() => toast("Local server not reachable. Start FIT Studio and reload the page.", true));

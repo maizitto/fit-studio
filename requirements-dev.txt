@@ -1,2 +1,4 @@
 -r requirements.txt
 httpx2==2.18.0
+ruff==0.17.6
+mypy==2.4.1

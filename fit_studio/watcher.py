@@ -7,14 +7,17 @@ because workout ids are derived from content.
 """
 from __future__ import annotations
 
+from typing import Any
+
 import hashlib
 import threading
 from pathlib import Path
 
 from .importers import ImportProblem, parse_upload
+from .records import fill_cache
 from .store import LibraryFull, LibraryStore, now
 
-EXTENSIONS = {".fit", ".json", ".jsonl"}
+EXTENSIONS = {".fit", ".gpx", ".tcx", ".gz", ".json", ".jsonl"}
 MAX_FILE_BYTES = 32 * 1024 * 1024
 MAX_FILES = 5000
 SETTLE_SECONDS = 2.0
@@ -26,7 +29,7 @@ class FolderWatcher:
         self.folder = Path(folder).expanduser().resolve()
         self.interval = interval
         self.seen: dict[str, tuple[int, int]] = {}
-        self.state = {"folder": str(self.folder), "imported": 0, "duplicates": 0, "errors": [],
+        self.state: dict[str, Any] = {"folder": str(self.folder), "imported": 0, "duplicates": 0, "errors": [],
                       "last_scan": None, "last_import": None}
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -84,6 +87,11 @@ class FolderWatcher:
             except OSError as error:
                 self._error(path.name, f"Cannot read the file: {error.strerror or error}")
                 continue
+            if result["added"]:
+                try:
+                    fill_cache(self.store)
+                except Exception:  # noqa: BLE001 - computed again when the Progress page is read
+                    pass
             added += len(result["added"])
             self.state["imported"] += len(result["added"])
             self.state["duplicates"] += result["duplicates"]

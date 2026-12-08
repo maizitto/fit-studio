@@ -12,21 +12,24 @@
   const IT = {
     // Navigation and frame
     "Library": "Archivio", "Plan": "Piano", "Diary": "Diario", "Export": "Esporta", "Local": "Locale",
-    "(01) Library": "(01) Archivio", "(02) Plan": "(02) Piano", "(03) Diary": "(03) Diario", "(04) Export": "(04) Esporta",
+    "(01) Library": "(01) Archivio", "(02) Plan": "(02) Piano", "(03) Diary": "(03) Diario", "(04) Progress": "(04) Progressi", "(05) Export": "(05) Esporta",
     "Main navigation": "Navigazione principale", "FIT Studio, home": "FIT Studio, inizio",
     "Your training, your call": "Dati tuoi, decidi tu",
     "Saved locally": "Salvato in locale", "Your library is stored on this computer and kept between restarts.": "L'archivio resta su questo computer e si conserva tra un avvio e l'altro.",
     "Running locally": "In esecuzione in locale", "Switch language": "Cambia lingua", "by Matteo Masitto ↗": "di Matteo Masitto ↗",
 
     // Library
-    "Workouts": "Allenamenti", "Import FIT and JSON files, check the data and export sessions.": "Importa file FIT e JSON, controlla i dati ed esporta le sessioni.",
+    "Workouts": "Allenamenti", "Import FIT, GPX, TCX and JSON files or a Strava export, check the data and export sessions.": "Importa file FIT, GPX, TCX e JSON o un export di Strava, controlla i dati ed esporta le sessioni.",
     "Load example": "Carica esempio", "Import files": "Importa file", "Import workouts": "Importa allenamenti",
     "Import files or folders": "Importa file o cartelle", "Drag files here or choose a folder.": "Trascina qui i file o scegli una cartella.",
     "Choose folder": "Scegli cartella", "Importing…": "Importazione…", "Active time": "Tempo attivo", "Distance": "Distanza", "Sports": "Sport",
     "Imported sessions": "Sessioni importate", "Recorded distances": "Distanze registrate", "Excludes pauses, if recorded": "Pause escluse, se registrate",
     "Imported sports": "Sport importati", "Active time as reported by the source": "Tempo attivo come indicato dalla fonte",
     "Summary charts": "Grafici di riepilogo", "Distance per session": "Distanza per sessione", "Time by sport": "Tempo per sport",
-    "Sessions": "Sessioni", "Search sessions": "Cerca sessioni", "Filter by sport": "Filtra per sport", "All sports": "Tutti gli sport",
+    "Sessions": "Sessioni", "Search sessions": "Cerca sessioni", "Search sessions and notes": "Cerca sessioni e note",
+    "Filters": "Filtri", "Route": "Percorso", "Route drawn from the GPS track": "Percorso disegnato dalla traccia GPS",
+    "Drawn from the GPS track on this computer, without map tiles. ● start ■ finish, numbers are kilometres. GPS stays out of exports unless you include it.":
+      "Disegnato dalla traccia GPS su questo computer, senza mappe. ● partenza ■ arrivo, i numeri sono chilometri. Il GPS resta fuori dalle esportazioni se non lo includi.", "Min km": "Km min", "Max km": "Km max", "With effort or note": "Con fatica o nota", "Filter by sport": "Filtra per sport", "All sports": "Tutti gli sport",
     "Dates": "Date", "From": "Da", "To": "A", "Clear filters": "Azzera filtri", "Select all filtered sessions": "Seleziona tutte le sessioni filtrate",
     "SESSION": "SESSIONE", "DISTANCE": "DISTANZA", "TIME": "TEMPO", "DATA": "DATI",
     "No workouts yet": "Ancora nessun allenamento", "Import files or load the example data.": "Importa dei file o carica i dati di esempio.",
@@ -50,7 +53,7 @@
     "Workout removed.": "Allenamento rimosso.", "You can import more files. Your original files are unchanged.": "Puoi importare altri file. I tuoi file originali non sono cambiati.",
     "Workout removed from your local library.": "Allenamento rimosso dall'archivio locale.",
     "Please wait for the current import to finish.": "Attendi la fine dell'importazione in corso.",
-    "No FIT, JSON or JSONL files in the selection.": "Nessun file FIT, JSON o JSONL nella selezione.",
+    "No FIT, GPX, TCX, ZIP or JSON files in the selection.": "Nessun file FIT, GPX, TCX, ZIP o JSON nella selezione.",
     "Exceeds the 32 MB per-file limit.": "Supera il limite di 32 MB per file.", "Preparing example data…": "Preparo i dati di esempio…",
     "The example sessions are already in your library.": "Le sessioni di esempio sono già nell'archivio.",
     "Local server not reachable. Start FIT Studio and reload the page.": "Server locale non raggiungibile. Avvia FIT Studio e ricarica la pagina.",
@@ -123,7 +126,9 @@
       "Abbinati per sport e giorno. «Diverso» vuol dire che la durata si discosta dal piano di oltre il {pct}%.",
     "No workouts or planned sessions in the last 8 weeks.": "Nessun allenamento o sessione pianificata nelle ultime 8 settimane.",
     "Recorded min": "Min registrati", "Planned min": "Min previsti", "Minutes per week, recorded and planned": "Minuti a settimana, registrati e previsti",
-    "Monday-to-Sunday weeks in local time. Distance sums only workouts that recorded one.": "Settimane da lunedì a domenica, ora locale. La distanza somma solo gli allenamenti che la registrano.",
+    "Monday-to-Sunday weeks in local time. Distance sums only workouts that recorded one. Load is effort (1-10) x minutes, only for rated workouts.":
+      "Settimane da lunedì a domenica, ora locale. La distanza somma solo gli allenamenti che la registrano. Il carico è fatica (1-10) × minuti, solo sugli allenamenti con un voto.",
+    "load {n}": "carico {n}", ", effort load {n} from {k} rated": ", carico fatica {n} da {k} con voto",
     " The assistant reads the same totals with get_weekly_summary.": " L'assistente legge gli stessi totali con get_weekly_summary.",
     "Edit goal": "Modifica obiettivo", "Edit plan": "Modifica piano", "e.g. Run a 10K under 50 minutes": "es. Correre una 10 km sotto i 50 minuti",
     "Save goal": "Salva obiettivo", "Save plan": "Salva piano", "Cancel": "Annulla", "Add session": "Aggiungi sessione", "No sessions.": "Nessuna sessione.",
@@ -217,6 +222,49 @@
     "Active time only": "Solo tempo attivo", "Pauses unknown: recorded time": "Pause sconosciute: tempo registrato",
   });
 
+  Object.assign(IT, {
+    "How it felt": "Com'è andata", "Effort, 1 very easy · 10 maximal": "Fatica, 1 molto facile · 10 massima", "No rating": "Nessun voto",
+    "Very easy": "Molto facile", "Easy": "Facile", "Moderate": "Moderata", "Hard": "Dura", "Very hard": "Molto dura", "Maximal": "Massima",
+    "Legs, sleep, weather, pain, how the plan felt…": "Gambe, sonno, meteo, dolori, com'era il piano…",
+    "Only you write this. Connected assistants can read it.": "Lo scrivi solo tu. Gli assistenti collegati possono leggerlo.",
+    "Save": "Salva", "Saved.": "Salvato.", "Removed.": "Rimosso.", "Effort {n}/10": "Fatica {n}/10",
+    "Effort must be a whole number from 1 to 10.": "La fatica deve essere un numero intero da 1 a 10.",
+    "The note is limited to 1000 characters.": "La nota è limitata a 1000 caratteri.",
+  });
+
+  Object.assign(IT, {
+    "Progress": "Progressi", "Personal bests and aerobic efficiency, computed from your workouts. Assistants read the same numbers.":
+      "Record personali ed efficienza aerobica, calcolati dai tuoi allenamenti. Gli assistenti leggono gli stessi numeri.",
+    "Period": "Periodo", "All time": "Sempre", "12 months": "12 mesi", "3 months": "3 mesi", "Personal bests": "Record personali",
+    "Efficiency": "Efficienza", "Running bests": "Record di corsa", "Distance": "Distanza", "Duration": "Durata", "Best": "Migliore",
+    "1 km": "1 km", "1 mile": "1 miglio", "5 km": "5 km", "10 km": "10 km", "Half marathon": "Mezza maratona", "Marathon": "Maratona",
+    "5 s": "5 s", "1 min": "1 min", "5 min": "5 min", "20 min": "20 min", "60 min": "60 min",
+    "{n} runs and rides checked": "{n} corse e uscite controllate", "Open the workout": "Apri l'allenamento",
+    "No run with distance samples in this period.": "Nessuna corsa con campioni di distanza in questo periodo.",
+    "The fastest stretch of each distance inside any run, in elapsed time, so pauses count. Results faster than the world record are left out as GPS errors.":
+      "Il tratto più veloce di ogni distanza dentro qualsiasi corsa, in tempo totale, quindi le pause contano. I risultati più veloci del record del mondo sono esclusi come errori GPS.",
+    "Cycling power": "Potenza in bici",
+    "Highest average power over each duration. Gaps of more than 30 seconds between samples count as zero.":
+      "Potenza media più alta su ogni durata. I vuoti di oltre 30 secondi tra i campioni contano come zero.",
+    "Aerobic efficiency": "Efficienza aerobica", "Last 5 runs {sign}{pct}% vs the 5 before": "Ultime 5 corse {sign}{pct}% rispetto alle 5 precedenti",
+    " Assistants read it with get_efficiency_trend.": " Gli assistenti la leggono con get_efficiency_trend.",
+    "At least two steady runs are needed in the last {n} months.": "Servono almeno due corse regolari negli ultimi {n} mesi.",
+    "One run": "Una corsa", "Median of 5": "Mediana di 5", "Efficiency per run over time": "Efficienza per corsa nel tempo",
+    "{date}: {ef} m/min per bpm · {pace} /km at {hr} bpm, {min} min": "{date}: {ef} m/min per bpm · {pace} /km a {hr} bpm, {min} min",
+    "Calculating…": "Calcolo in corso…",
+    "Speed in metres per minute divided by average heart rate. Higher means faster at the same heart rate. Runs of 20 minutes or more with less than 15 m of ascent per km; set a maximum heart rate to compare easy runs only. Heat, hills, fatigue and heart-rate quality move it: read it as a trend.":
+      "Velocità in metri al minuto divisa per la frequenza cardiaca media. Più alta vuol dire più veloce a parità di battiti. Corse di almeno 20 minuti con meno di 15 m di salita per km; imposta la frequenza cardiaca massima per confrontare solo le corse facili. Caldo, salite, stanchezza e qualità del cardio la spostano: leggila come tendenza.",
+    "months must be between 1 and 120.": "months deve essere tra 1 e 120.",
+    "Read personal bests": "Ha letto i record personali", "Read the efficiency trend": "Ha letto il trend di efficienza",
+  });
+
+  Object.assign(IT, {
+    "Add to calendar (.ics)": "Aggiungi al calendario (.ics)", "Workouts for the watch ({n} .fit)": "Allenamenti per l'orologio ({n} .fit)",
+    "The calendar file updates the same events when you import it again. Each .fit workout is one timed step named after the session; many Garmin watches load them from GARMIN/NewFiles over USB.":
+      "Importando di nuovo il file del calendario si aggiornano gli stessi eventi. Ogni allenamento .fit è un solo passo a tempo con il nome della sessione; molti orologi Garmin li caricano da GARMIN/NewFiles via USB.",
+    "There is no plan to export.": "Non c'è un piano da esportare.", "There are no upcoming sessions in the plan.": "Nel piano non ci sono sessioni in programma.",
+  });
+
   // Messages from the server: import problems, data-quality notes and API errors.
   Object.assign(IT, {
     "Workout not found.": "Allenamento non trovato.", "No original file is stored for this workout.": "Per questo allenamento non è salvato il file originale.",
@@ -248,7 +296,16 @@
     "Unrecognised JSON format: expected a workout with sport and session.": "Formato JSON non riconosciuto: serve un allenamento con sport e sessione.",
     "The JSON must contain a workout or a list of workouts.": "Il JSON deve contenere un allenamento o un elenco di allenamenti.",
     "Unreadable FIT file or CRC check failed. The original file is not modified.": "File FIT illeggibile o controllo CRC non superato. Il file originale non viene modificato.",
-    "Unsupported format. Choose .fit, .json or .jsonl files.": "Formato non supportato. Scegli file .fit, .json o .jsonl.",
+    "Unsupported format. Choose .fit, .gpx, .tcx, .json, .jsonl or .zip files.": "Formato non supportato. Scegli file .fit, .gpx, .tcx, .json, .jsonl o .zip.",
+    "The archive is larger than 2 GB.": "L'archivio supera i 2 GB.", "Reading the archive {file}… large exports take a few minutes.": "Leggo l'archivio {file}… gli export grandi richiedono qualche minuto.",
+    "This is not a valid ZIP archive.": "Questo non è un archivio ZIP valido.", "The archive contains no FIT, GPX, TCX or JSON files.": "L'archivio non contiene file FIT, GPX, TCX o JSON.",
+    "Skipped: larger than 32 MB.": "Saltato: più grande di 32 MB.", "Unreadable file in the archive.": "File illeggibile nell'archivio.",
+    "Unreadable compressed file (.gz).": "File compresso (.gz) illeggibile.", "The compressed file expands beyond 64 MB.": "Il file compresso supera i 64 MB una volta estratto.",
+    "Nested compressed files are not read.": "I file compressi dentro altri file compressi non vengono letti.",
+    "No activity found in the TCX file.": "Nessuna attività nel file TCX.", "The TCX activity has no start time.": "L'attività TCX non ha un orario di inizio.",
+    "No track found in the GPX file.": "Nessuna traccia nel file GPX.", "The GPX track has fewer than two timed points.": "La traccia GPX ha meno di due punti con orario.",
+    "GPX has no timer: active time is the elapsed time, pauses included. Distance is measured from the track.":
+      "Il GPX non ha un cronometro: il tempo attivo è quello totale, pause comprese. La distanza è misurata dalla traccia.",
     "The file contains no workouts.": "Il file non contiene allenamenti.",
     "Invalid JSON or unsupported structure. No data from the file was imported.": "JSON non valido o struttura non supportata. Nessun dato del file è stato importato.",
     "This is not a FIT Studio backup.": "Questo non è un backup di FIT Studio.", "This backup comes from a newer FIT Studio. Update the app first.": "Questo backup viene da una versione più recente di FIT Studio. Aggiorna prima l'app.",
@@ -298,6 +355,11 @@
     [/^Version (\d+) is the same as the current (goal|plan)\.$/, (m) => `La versione ${m[1]} è uguale ${m[2] === "goal" ? "all'obiettivo" : "al piano"} attuale.`],
     [/^Restored version (\d+)$/, (m) => `Ripristinata la versione ${m[1]}`],
     [/^Maximum heart rate must be between (\d+) and (\d+) bpm\.$/, (m) => `La frequenza cardiaca massima deve essere tra ${m[1]} e ${m[2]} bpm.`],
+    [/^Speed in metres per minute divided by average heart rate\. Higher means faster at the same heart rate\. Runs of 20 minutes or more with less than 15 m of ascent per km, average heart rate under (\d+) bpm \(80% of your maximum\)\. Heat, hills, fatigue and heart-rate quality move it: read it as a trend\.$/,
+      (m) => `Velocità in metri al minuto divisa per la frequenza cardiaca media. Più alta vuol dire più veloce a parità di battiti. Corse di almeno 20 minuti con meno di 15 m di salita per km e frequenza media sotto ${m[1]} bpm (80% della tua massima). Caldo, salite, stanchezza e qualità del cardio la spostano: leggila come tendenza.`],
+    [/^This (GPX|TCX) file declares a DOCTYPE or entities and is not read\.$/, (m) => `Questo file ${m[1]} dichiara un DOCTYPE o delle entità e non viene letto.`],
+    [/^Unreadable (GPX|TCX) file: the XML is not valid\.$/, (m) => `File ${m[1]} illeggibile: l'XML non è valido.`],
+    [/^The archive has more than ([\d,]+) workout files\.$/, (m) => `L'archivio ha più di ${m[1].replace(/,/g, ".")} file di allenamento.`],
     [/^Unexpected error: (.*)$/s, (m) => `Errore imprevisto: ${m[1]}`],
   ];
 
@@ -322,7 +384,7 @@
       if (node.nodeType === Node.TEXT_NODE) {
         const key = node.data.trim();
         if (key && table[key] && !node.parentElement?.closest("pre, [data-user]")) node.data = node.data.replace(key, table[key]);
-      } else if (node.nodeType === Node.ELEMENT_NODE) {
+      } else if (node.nodeType === Node.ELEMENT_NODE && !node.closest("[data-user]")) {
         for (const name of ATTRIBUTES) {
           const value = node.getAttribute(name);
           if (value && table[value]) node.setAttribute(name, table[value]);

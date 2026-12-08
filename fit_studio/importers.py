@@ -25,7 +25,12 @@ SWIM_FIELDS = ["i", "dist_m", "laps", "stroke", "dur_s", "pace_100m",
 SAMPLE_FIELDS = ["t_s", "fc", "power_w", "speed_mps", "cad", "distance_m", "altitude_m", "lat", "lon"]
 SPORTS = {"run": "running", "corsa": "running", "bike": "cycling", "riding": "cycling",
           "ciclismo": "cycling", "swim": "swimming", "nuoto": "swimming",
-          "walk": "walking", "camminata": "walking"}
+          "walk": "walking", "camminata": "walking", "ride": "cycling", "virtual_ride": "cycling",
+          "e-bike_ride": "cycling", "mountain_bike_ride": "mountain_biking", "gravel_ride": "cycling",
+          "trail_run": "trail_running", "virtual_run": "running", "hike": "hiking",
+          "weight_training": "strength_training", "biking": "cycling"}
+# Formats whose coordinates are already in degrees (FIT stores semicircles).
+DEGREE_FORMATS = {"gpx", "tcx"}
 
 
 class ImportProblem(ValueError):
@@ -261,8 +266,9 @@ def from_messages(session, laps, records, lengths, filename, digest, source_form
         # Only the binary FIT contract guarantees semicircle units. For a legacy
         # JSON without coordinate units, keep the original in source_data instead
         # of inventing a conversion in the normalized samples.
-        lat = lat * 180 / 2**31 if lat is not None and source_format == "fit" else None
-        lon = lon * 180 / 2**31 if lon is not None and source_format == "fit" else None
+        if source_format not in DEGREE_FORMATS:
+            lat = lat * 180 / 2**31 if lat is not None and source_format == "fit" else None
+            lon = lon * 180 / 2**31 if lon is not None and source_format == "fit" else None
         rows.append([round((timestamp - start).total_seconds(), 2), number(record.get("heart_rate")),
             number(record.get("power")), number(first(record.get("enhanced_speed"), record.get("speed")), 3),
             number(cadence), number(record.get("distance")), number(first(record.get("enhanced_altitude"), record.get("altitude"))),
@@ -306,7 +312,7 @@ def message_groups(data, filename, digest, source_format):
                 end = start + timedelta(seconds=elapsed)
             if not start or not end or end <= start:
                 raise ImportProblem("Multisport FIT: session time ranges are incomplete; sessions are not merged automatically.")
-            def in_session(message):
+            def in_session(message, start=start, end=end):
                 timestamp = parse_time(first(message.get("start_time"), message.get("timestamp")))
                 return timestamp is not None and start <= timestamp < end
             own_laps = [l for l in laps if in_session(l)]
@@ -357,9 +363,23 @@ def parse_json_document(document, filename, digest):
     return [from_compact(document, filename, digest)]
 
 
-def parse_upload(data: bytes, filename: str):
+def parse_upload(data: bytes, filename: str, sport_hint: str | None = None):
     digest = hashlib.sha256(data).hexdigest()
     suffix = PurePosixPath(filename).suffix.lower()
+    if suffix == ".gz":
+        from .formats import gunzip
+        inner, name = gunzip(data, filename)
+        if PurePosixPath(name).suffix.lower() == ".gz":
+            raise ImportProblem("Nested compressed files are not read.")
+        parsed = parse_upload(inner, name, sport_hint)
+        for workout in parsed:  # the stored original is the .gz; identify it, not the inner bytes
+            workout["provenance"].update({"file": PurePosixPath(filename.replace("\\", "/")).name, "source_sha256": digest,
+                                          "compressed": "gzip"})
+        return parsed
+    if suffix in {".gpx", ".tcx"}:
+        from .formats import parse_gpx, parse_tcx
+        hint = normalized_sport(sport_hint) if sport_hint else None
+        return (parse_gpx if suffix == ".gpx" else parse_tcx)(data, filename, digest, hint)
     if suffix == ".fit":
         try:
             fit = fitparse.FitFile(io.BytesIO(data), check_crc=True)
@@ -370,7 +390,7 @@ def parse_upload(data: bytes, filename: str):
         except Exception as error:
             raise ImportProblem("Unreadable FIT file or CRC check failed. The original file is not modified.") from error
     if suffix not in {".json", ".jsonl", ".ndjson"}:
-        raise ImportProblem("Unsupported format. Choose .fit, .json or .jsonl files.")
+        raise ImportProblem("Unsupported format. Choose .fit, .gpx, .tcx, .json, .jsonl or .zip files.")
     try:
         text = data.decode("utf-8-sig")
         document = [json.loads(line) for line in text.splitlines() if line.strip()] if suffix in {".jsonl", ".ndjson"} else json.loads(text)

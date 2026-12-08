@@ -1,0 +1,154 @@
+"""Browser tests: the real page in headless Chromium against a real local server.
+
+Run: python -m pip install playwright && python -m playwright install chromium
+     python -m unittest discover -s e2e -v
+Set FIT_STUDIO_E2E_CHANNEL=chrome to use an installed Chrome instead of Playwright's Chromium.
+Skipped when Playwright is not installed.
+"""
+import os
+import socket
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+try:
+    from playwright.sync_api import expect, sync_playwright
+except ImportError:  # pragma: no cover
+    sync_playwright = None
+
+import uvicorn  # noqa: E402
+
+from fit_studio.app import create_app  # noqa: E402
+
+
+def free_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+@unittest.skipIf(sync_playwright is None, "Playwright is not installed")
+class BrowserTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.folder = tempfile.TemporaryDirectory()
+        cls.port = free_port()
+        config = uvicorn.Config(create_app(cls.folder.name), host="127.0.0.1", port=cls.port, log_level="warning")
+        cls.server = uvicorn.Server(config)
+        cls.thread = threading.Thread(target=cls.server.run, daemon=True)
+        cls.thread.start()
+        deadline = time.time() + 15
+        while not cls.server.started and time.time() < deadline:
+            time.sleep(0.05)
+        cls.url = f"http://127.0.0.1:{cls.port}/"
+        cls.playwright = sync_playwright().start()
+        channel = os.environ.get("FIT_STUDIO_E2E_CHANNEL") or None
+        cls.browser = cls.playwright.chromium.launch(channel=channel)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.playwright.stop()
+        cls.server.should_exit = True
+        cls.thread.join(10)
+        cls.folder.cleanup()
+
+    def setUp(self):
+        self.context = self.browser.new_context(viewport={"width": 1440, "height": 900}, locale="en-GB")
+        self.page = self.context.new_page()
+        self.problems = []
+        self.page.on("pageerror", lambda error: self.problems.append(f"page error: {error}"))
+        self.page.on("console", lambda message: message.type == "error" and self.problems.append(f"console: {message.text}"))
+        self.page.goto(self.url)
+        if self.page.locator("#nav-count").inner_text() == "0":
+            self.page.click("#demo-button")
+        expect(self.page.locator("#nav-count")).to_have_text("7")
+
+    def tearDown(self):
+        self.context.close()
+        self.assertEqual(self.problems, [], "the page reported errors (including Content-Security-Policy violations)")
+
+    def test_library_and_detail(self):
+        page = self.page
+        expect(page.locator("#workout-rows tr")).to_have_count(7)
+        expect(page.locator("#detail-card .detail-header h2")).to_contain_text("Running")
+        page.fill("#search-input", "windy")
+        expect(page.locator("#workout-rows tr")).to_have_count(1)  # the note of an example run
+        page.fill("#search-input", "")
+        page.click("#date-toggle")
+        page.fill("#km-min", "10")
+        expect(page.locator("#workout-rows tr")).to_have_count(3)
+        page.click("#clear-filters")
+        expect(page.locator("#workout-rows tr")).to_have_count(7)
+
+    def test_effort_rating(self):
+        page = self.page
+        page.locator(".workout-open").nth(1).click()  # the example swim has no rating
+        page.locator(".rpe-option", has_text="7").click()
+        page.fill("#feel-note", "Tired arms")
+        page.click("#feel-form button[type=submit]")
+        expect(page.locator("#toast")).to_have_text("Saved.")
+        expect(page.locator("#workout-rows tr").nth(1).locator(".rpe-chip")).to_have_text("RPE 7")
+
+    def test_zones_have_width(self):
+        page = self.page
+        page.fill("#max-hr", "180")
+        page.click("#max-hr-form button[type=submit]")
+        bars = page.locator("#detail-zones [data-width]")
+        expect(bars).to_have_count(5)
+        widths = bars.evaluate_all("(items) => items.map((bar) => bar.getBoundingClientRect().width)")
+        track = page.locator("#detail-zones").evaluate("(el) => el.getBoundingClientRect().width")
+        self.assertTrue(any(w > 0 for w in widths))
+        self.assertTrue(all(w < track for w in widths), "a zone bar fills the whole width: inline styles blocked?")
+
+    def test_custom_splits(self):
+        page = self.page
+        page.select_option("#split-choice", "m:400")
+        expect(page.locator("#split-body tbody tr").first).to_be_visible()
+        self.assertGreater(page.locator("#split-body tbody tr").count(), 20)
+        page.select_option("#split-choice", "")
+
+    def test_plan_and_exports(self):
+        page = self.page
+        page.click("#nav-plan")
+        expect(page.locator("#proposals-panel")).to_contain_text("Shorten the tempo session")
+        expect(page.locator(".plan-exports a")).to_have_count(2)
+        with page.expect_download() as download:
+            page.locator(".plan-exports a").first.click()
+        self.assertTrue(download.value.suggested_filename.endswith(".ics"))
+
+    def test_progress(self):
+        page = self.page
+        page.click("#nav-progress")
+        expect(page.locator(".records-table tbody tr").first).to_contain_text("1 km")
+        expect(page.locator(".ef-dot")).to_have_count(2)
+        page.locator(".record-effort").first.click()
+        expect(page.locator("#library-view")).to_be_visible()
+
+    def test_italian(self):
+        page = self.page
+        page.click("#lang-switch")
+        expect(page.locator("#nav-library")).to_contain_text("Archivio")
+        expect(page.locator(".feel-section h3")).to_have_text("Com'è andata")
+        page.click("#nav-progress")
+        expect(page.locator("#records-panel h2")).to_have_text("Record di corsa")
+        page.click("#lang-switch")
+
+    def test_no_horizontal_overflow_on_a_phone(self):
+        page = self.page
+        page.set_viewport_size({"width": 375, "height": 812})
+        for view in ["library", "plan", "diary", "progress", "export"]:
+            page.evaluate(f"showView('{view}')")
+            page.wait_for_timeout(300)
+            overflow = page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+            self.assertLessEqual(overflow, 1, f"{view} scrolls sideways on a 375 px screen")
+
+
+if __name__ == "__main__":
+    unittest.main()

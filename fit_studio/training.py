@@ -9,10 +9,13 @@ Simple, visible rules only; nothing here is a physiological model:
   "upcoming" for today and later. Workouts inside the plan's dates that match nothing
   are listed as unplanned.
 * Weekly totals are sums over Monday-to-Sunday weeks in the computer's local time.
+* Effort load is the athlete's own effort rating (1-10) times the minutes (session RPE),
+  summed only over the workouts that have a rating.
 """
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta, tzinfo
+from typing import Any
 
 from .context import TrainingContext
 from .store import LibraryStore
@@ -51,7 +54,8 @@ def _minutes(summary: dict) -> float | None:
 def _workout_line(summary: dict) -> dict:
     session = summary.get("session") or {}
     return {"id": summary["id"], "sport": summary.get("sport"), "start": summary.get("ts"),
-            "minutes": _minutes(summary), "dist_m": session.get("dist_m"), "fc_avg": session.get("fc_avg")}
+            "minutes": _minutes(summary), "dist_m": session.get("dist_m"), "fc_avg": session.get("fc_avg"),
+            "rpe": (summary.get("feel") or {}).get("rpe")}
 
 
 class Training:
@@ -64,7 +68,7 @@ class Training:
         today = today or datetime.now(self.zone).date()
         plan = self.context.snapshot()["plan"]
         sessions = plan["content"]["sessions"] if plan else []
-        result = {"rule": {"match": "same sport, same local day", "duration_tolerance_pct": round(DURATION_TOLERANCE * 100)},
+        result: dict[str, Any] = {"rule": {"match": "same sport, same local day", "duration_tolerance_pct": round(DURATION_TOLERANCE * 100)},
                   "plan_version": plan["version"] if plan else 0, "sessions": [], "unplanned": [],
                   "totals": {"done": 0, "different": 0, "missed": 0, "upcoming": 0,
                              "planned_minutes_past": 0, "actual_minutes_past": 0.0, "completion_pct": None}}
@@ -93,7 +97,7 @@ class Training:
         for index, planned in enumerate(sessions):
             day = date.fromisoformat(planned["date"])
             match = matches.get(index)
-            entry = {"planned": planned, "workout": None, "status": None, "minutes_delta": None, "note": None}
+            entry: dict[str, Any] = {"planned": planned, "workout": None, "status": None, "minutes_delta": None, "note": None}
             if match:
                 actual = _minutes(match)
                 entry["workout"] = _workout_line(match)
@@ -125,8 +129,9 @@ class Training:
         today = today or datetime.now(self.zone).date()
         this_monday = today - timedelta(days=today.weekday())
         mondays = [this_monday - timedelta(weeks=i) for i in range(weeks - 1, -1, -1)]
-        rows = {monday: {"week_start": monday.isoformat(), "sessions": 0, "minutes": 0.0, "dist_km": 0.0,
-                         "by_sport": {}, "longest_minutes": None, "planned_minutes": 0, "planned_sessions": 0}
+        rows: dict[date, dict[str, Any]] = {monday: {"week_start": monday.isoformat(), "sessions": 0, "minutes": 0.0, "dist_km": 0.0,
+                         "by_sport": {}, "longest_minutes": None, "planned_minutes": 0, "planned_sessions": 0,
+                         "rpe_load": 0, "rated_sessions": 0}
                 for monday in mondays}
         start = mondays[0]
         for summary in self.store.summaries(start, this_monday + timedelta(days=6)):
@@ -146,6 +151,10 @@ class Training:
             bucket["minutes"] += minutes
             bucket["dist_km"] += dist / 1000 if isinstance(dist, (int, float)) else 0
             row["longest_minutes"] = max(row["longest_minutes"] or 0, minutes) or None
+            rpe = (summary.get("feel") or {}).get("rpe")
+            if rpe and minutes:
+                row["rpe_load"] += rpe * minutes
+                row["rated_sessions"] += 1
         plan = self.context.snapshot()["plan"]
         for planned in plan["content"]["sessions"] if plan else []:
             day = date.fromisoformat(planned["date"])
@@ -156,8 +165,10 @@ class Training:
         for row in rows.values():
             row["minutes"] = round(row["minutes"], 1)
             row["dist_km"] = round(row["dist_km"], 2)
+            row["rpe_load"] = round(row["rpe_load"]) if row["rated_sessions"] else None
             for bucket in row["by_sport"].values():
                 bucket["minutes"] = round(bucket["minutes"], 1)
                 bucket["dist_km"] = round(bucket["dist_km"], 2)
         return {"weeks": [rows[m] for m in mondays], "from": start.isoformat(), "to": (this_monday + timedelta(days=6)).isoformat(),
-                "note": "Monday-to-Sunday weeks in local time. Distance sums only workouts that recorded one."}
+                "note": ("Monday-to-Sunday weeks in local time. Distance sums only workouts that recorded one. "
+                         "Load is effort (1-10) x minutes, only for rated workouts.")}

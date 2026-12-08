@@ -47,7 +47,8 @@ def demo_workouts(today=None):
             "metric_units": {"session_pace": "min/100m" if swim else "min/km", "cadence": "rpm" if sport == "cycling" else "steps/min"},
             "quality": {"warnings": [], "synthetic": True, "segmentation_source": "synthetic_example"}}
         if n == 3:
-            item["quality"]["warnings"].append({"code": "partial_hr", "level": "warning", "message": "Example of partial heart rate coverage: 64% of active time."})
+            item["quality"]["warnings"].append({"code": "partial_hr", "level": "warning",
+                                                "message": "Example of partial heart rate coverage: 64% of active time."})
             item["data_quality"] = {"hr_coverage_pct": 64}
         if swim:
             item["swim_pool_m"] = 25
@@ -77,6 +78,17 @@ def demo_workouts(today=None):
                 round(dist * fraction, 1), None if swim else round(110 + math.sin(i * .04) * 12, 1), None, None])
         result.append(finish(item, "synthetic-example.json", f"demo-{n}", "demo"))
     return result
+
+
+# How some example workouts felt, by position in demo_workouts(): (effort 1-10, note).
+DEMO_FEEL = {0: (4, "Felt easy, legs fresh."), 2: (6, ""), 4: (8, "Last 3 km hard, windy on the way back."), 6: (5, "")}
+
+
+def seed_demo_feel(store, workouts):
+    """Rate a few example workouts, without overwriting what the owner already wrote."""
+    for index, (rpe, note) in DEMO_FEEL.items():
+        if index < len(workouts) and not store.feel(workouts[index]["id"]):
+            store.set_feel(workouts[index]["id"], rpe, note)
 
 
 DEMO_AUTHOR = "example assistant (synthetic demo)"

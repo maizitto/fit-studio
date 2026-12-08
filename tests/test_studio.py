@@ -86,13 +86,15 @@ class ImportTests(unittest.TestCase):
         self.assertIn("fc_avg", item["quality"]["missing_session_fields"])
 
     def test_legacy_pace_unit_is_not_guessed(self):
-        item = compact(); item.pop("metric_units")
+        item = compact()
+        item.pop("metric_units")
         result = self.parse(item)[0]
         self.assertEqual(result["metric_units"]["session_pace"], "unknown")
         self.assertIn("unknown_pace_unit", [w["code"] for w in result["quality"]["warnings"]])
 
     def test_legacy_zero_warning(self):
-        item = compact(); item.pop("quality")
+        item = compact()
+        item.pop("quality")
         result = self.parse(item)[0]
         self.assertIn("legacy_zeros", [w["code"] for w in result["quality"]["warnings"]])
 

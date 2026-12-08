@@ -6,7 +6,7 @@
 
 *Synthetic example data.*
 
-FIT Studio imports FIT and JSON workout files into a local library. It shows each session's data and splits, keeps your goal, your training plan and a training diary, and compares the plan with what you actually did. An AI assistant such as Claude Desktop connects over [MCP](https://modelcontextprotocol.io); a chat without MCP can get the same picture from a context pack you copy. It can read all of this, but it cannot edit it: it can only **propose** a change, with a reason and the workouts it is based on. You review the before/after, keep all of it or only some changes, leave a note the assistant can read, and approve or reject. Every accepted change is kept as a new version.
+FIT Studio imports FIT, GPX, TCX and JSON workout files, or a whole Strava export, into a local library. It shows each session's data and splits, keeps your goal, your training plan and a training diary, and compares the plan with what you actually did. An AI assistant such as Claude Desktop connects over [MCP](https://modelcontextprotocol.io); a chat without MCP can get the same picture from a context pack you copy. It can read all of this, but it cannot edit it: it can only **propose** a change, with a reason and the workouts it is based on. You review the before/after, keep all of it or only some changes, leave a note the assistant can read, and approve or reject. Every accepted change is kept as a new version.
 
 ## Try it in two minutes
 
@@ -29,13 +29,15 @@ Then click **Load example**. You get synthetic workouts, a goal, a plan with a f
 
 ## What it does
 
-- **Library.** Import FIT, JSON or JSONL files or whole folders. The original files are stored byte for byte next to the parsed data. Re-importing the same file does nothing.
+- **Library.** Import FIT, GPX, TCX, JSON or JSONL files, whole folders, or the ZIP of a Strava bulk export. The original files are stored byte for byte next to the parsed data. Re-importing the same file does nothing. Search covers your notes; filter by sport, dates, distance or rated sessions.
 - **Watched folder.** `--watch ~/Downloads/workouts` imports new files from a folder as they appear, for example where your watch or phone app exports them.
-- **Workout detail.** Heart rate, pace or speed and power over time, laps and data-quality notes. Missing values stay missing; they are never filled in.
+- **Workout detail.** Heart rate, pace or speed and power over time, laps, the route drawn from the GPS track (no map service is contacted) and data-quality notes. Missing values stay missing; they are never filled in.
+- **How it felt.** Rate each workout's effort from 1 to 10 and add a note: legs, sleep, weather, pain. Your watch cannot record this, and it is often what an assistant needs most. Weekly totals add an effort load (effort × minutes).
 - **Splits your way.** 1 km splits are saved at import. You can also show 400 m, 1 mile, 5 km, every 5 minutes or any length you type. They are calculated from the recorded samples when you ask; the saved data does not change.
 - **Heart-rate zones.** Enter your maximum heart rate once and each workout shows time in five zones (below 65%, 65–80%, 80–88%, 88–95%, 95% and above of your maximum), counting active time only.
+- **Progress.** Personal bests found inside any run (fastest 1 km, mile, 5 km, 10 km, half and full marathon), best cycling power from 5 seconds to an hour, and an aerobic-efficiency trend: speed per heartbeat on steady runs, easy runs only once you set a maximum heart rate.
 - **Comparable sessions.** For each workout, earlier sessions of the same sport within ±15% of its distance, each with the reason it was chosen and the pace and heart-rate differences.
-- **Goal and plan, versus what you did.** Each planned session is matched to a workout of the same sport on the same day: *done*, *different* (duration more than 25% off), *missed* or *upcoming*. Weekly totals show recorded against planned minutes.
+- **Goal and plan, versus what you did.** Each planned session is matched to a workout of the same sport on the same day: *done*, *different* (duration more than 25% off), *missed* or *upcoming*. Weekly totals show recorded against planned minutes. Put the plan in your calendar (`.ics`) or on your watch: each upcoming session as a `.fit` workout with one timed step.
 - **Suggestions you control.** Approve all of a suggestion or only some changes, and leave a note. The assistant reads your note and what was kept.
 - **Every version kept.** Goal and plan keep their history. Bring back an earlier version with one click; it is saved as a new version.
 - **See what the assistant read.** The Plan page shows when an assistant last called FIT Studio and which tools it used, with their arguments but never the results.
@@ -44,6 +46,8 @@ Then click **Load example**. You get synthetic workouts, a goal, a plan with a f
 - **English and Italian** interface (button at the bottom of the sidebar).
 
 <img src="docs/library.jpg" alt="The library: totals, distance per session, time by sport and a workout's detail" width="960">
+
+<img src="docs/progress.jpg" alt="Progress: personal bests for 1 km to 10 km with the top three each, and the aerobic-efficiency chart" width="960">
 
 ## Connect your AI assistant (MCP)
 
@@ -67,9 +71,11 @@ For Claude Code: `claude mcp add fit-studio -- /path/to/fit-studio/.venv/bin/pyt
 | --- | --- |
 | `get_training_context` | Current goal and plan with their versions, and suggestions waiting for you |
 | `get_plan_adherence` | Each planned session with what was actually done |
-| `get_weekly_summary` | Sessions, minutes and distance per week, against planned minutes |
-| `list_workouts`, `get_workout` | Sessions and their splits, without GPS or identifiers; time in heart-rate zones once you set your maximum |
+| `get_weekly_summary` | Sessions, minutes, distance and effort load per week, against planned minutes |
+| `list_workouts`, `get_workout` | Sessions and their splits, without GPS or identifiers, with your effort rating and note; time in heart-rate zones once you set your maximum |
 | `get_splits` | Splits of any length or duration for one workout |
+| `get_records` | Personal bests for running distances and cycling power, all time or recent months |
+| `get_efficiency_trend` | Speed per heartbeat on steady runs over time, with a rolling median |
 | `get_comparable_workouts` | Earlier similar sessions, with reasons |
 | `list_diary_questions` | Your questions, evidence and conclusions |
 | `propose_change` | Suggests a new goal or plan; it waits for your approval |
@@ -86,7 +92,7 @@ The approval step limits what the assistant can do **through FIT Studio's MCP to
 - Data you let an assistant read goes to that assistant's provider under their terms.
 - FIT Studio shows data; it is not medical advice.
 
-Limits: 32 MB per file, 20,000 workouts per library.
+Limits: 32 MB per file (2 GB for a ZIP archive), 20,000 workouts per library.
 
 ## Options
 
@@ -104,6 +110,9 @@ Limits: 32 MB per file, 20,000 workouts per library.
 ## Supported files
 
 - FIT activity files, with CRC validation. Multisport files are split when session boundaries are clear.
+- GPX tracks. GPX has no timer, so active time is the elapsed time, pauses included, and distance is measured from the track; the workout says so.
+- TCX activities with laps, heart rate, cadence, speed and power.
+- ZIP archives such as a Strava bulk export: every supported file inside is imported on its own, `.gz` files included, and Strava's `activities.csv` names the sport when a file does not. XML files that declare entities are refused.
 - HealthKitExporter JSON (compact and earlier formats) and `fit-recap` archives.
 - FIT Studio archives and JSONL with one workout per line.
 
@@ -116,7 +125,17 @@ Splits are 1,000 m plus the final remainder, timed from cumulative distance and 
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
-The tests use synthetic data only. They cover imports, splits of any length, heart-rate zones, persistence, backup and restore (including upgrading older backups), the approval rules, restoring versions, plan adherence, the context pack, the watched folder, the diary and a real MCP client over stdio. CI runs them on Linux, macOS and Windows, and checks the three launchers and the pipx install.
+The tests use synthetic data only. They cover imports (FIT, GPX, TCX, ZIP), splits of any length, heart-rate zones, effort ratings, personal bests and efficiency, calendar and FIT workout files, persistence, backup and restore (including upgrading older backups), the approval rules, restoring versions, plan adherence, the context pack, the watched folder, the diary and a real MCP client over stdio. CI runs them on Linux, macOS and Windows, and checks the three launchers and the pipx install.
+
+Browser tests drive the real page in headless Chromium (console errors, Content-Security-Policy violations, a 375 px phone screen), and the code is checked with ruff and mypy:
+
+```bash
+.venv/bin/python -m pip install playwright && .venv/bin/python -m playwright install chromium
+.venv/bin/python -m unittest discover -s e2e -v
+.venv/bin/ruff check fit_studio tests e2e scripts run.py && .venv/bin/mypy
+```
+
+`scripts/benchmark.py` builds a synthetic library and times the import and the main pages. With 5,000 workouts of one hour each (373 MB), importing takes about 11 ms per workout and every page reads in under 50 ms on an Apple-silicon laptop.
 
 ## License
 

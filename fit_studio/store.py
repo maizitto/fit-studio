@@ -93,11 +93,31 @@ MIGRATIONS = [
                value       TEXT NOT NULL,
                updated_at  TEXT NOT NULL)""",
     ],
+    [
+        # How a workout felt, written by the athlete: effort 1-10 (RPE) and a short note.
+        # The device cannot record either; assistants read them, only the owner writes them.
+        """CREATE TABLE workout_feel (
+               workout_id  TEXT PRIMARY KEY REFERENCES workouts(id) ON DELETE CASCADE,
+               rpe         INTEGER CHECK (rpe IS NULL OR rpe BETWEEN 1 AND 10),
+               note        TEXT NOT NULL,
+               updated_at  TEXT NOT NULL)""",
+        # Best efforts per workout (fastest 5 km, best 20-minute power...), computed once by
+        # records.py and recomputed when its method number changes.
+        """CREATE TABLE workout_bests (
+               workout_id  TEXT PRIMARY KEY REFERENCES workouts(id) ON DELETE CASCADE,
+               method      INTEGER NOT NULL,
+               bests       TEXT NOT NULL)""",
+    ],
 ]
+MAX_NOTE_CHARS = 1000
 ACTIVITY_ROWS = 1000
 SCHEMA_VERSION = len(MIGRATIONS)
 MAX_WORKOUTS = 20_000
 DATABASE_NAME = "library.sqlite3"
+
+
+class FeelProblem(ValueError):
+    """Raised when an effort rating or note is not valid."""
 
 
 class LibraryFull(ValueError):
@@ -169,7 +189,7 @@ class LibraryStore:
             with self.lock, self.transaction():
                 cursor = self.db.execute("INSERT INTO assistant_activity(at, client, tool, summary) VALUES (?,?,?,?)",
                                          (now(), client[:120], tool[:60], summary[:300]))
-                self.db.execute("DELETE FROM assistant_activity WHERE id <= ?", (cursor.lastrowid - ACTIVITY_ROWS,))
+                self.db.execute("DELETE FROM assistant_activity WHERE id <= ?", ((cursor.lastrowid or 0) - ACTIVITY_ROWS,))
         except sqlite3.Error:
             pass
 
@@ -196,6 +216,56 @@ class LibraryStore:
                 self.db.execute("""INSERT INTO settings(key, value, updated_at) VALUES (?,?,?)
                                    ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at""",
                                 (key, _dumps(value), now()))
+
+    def set_feel(self, workout_id: str, rpe, note) -> dict | None:
+        """Save how a workout felt. rpe: whole number 1-10 or None; note: text up to MAX_NOTE_CHARS.
+        Both empty removes the entry. Returns the saved feel ({} when removed), None if the workout is unknown."""
+        if rpe is not None and (isinstance(rpe, bool) or not isinstance(rpe, int) or not 1 <= rpe <= 10):
+            raise FeelProblem("Effort must be a whole number from 1 to 10.")
+        if note is None:
+            note = ""
+        if not isinstance(note, str):
+            raise FeelProblem("The note must be text.")
+        note = note.strip()
+        if len(note) > MAX_NOTE_CHARS:
+            raise FeelProblem(f"The note is limited to {MAX_NOTE_CHARS} characters.")
+        with self.lock, self.transaction():
+            if self.db.execute("SELECT 1 FROM workouts WHERE id=?", (workout_id,)).fetchone() is None:
+                return None
+            if rpe is None and not note:
+                self.db.execute("DELETE FROM workout_feel WHERE workout_id=?", (workout_id,))
+                return {}
+            stamp = now()
+            self.db.execute("""INSERT INTO workout_feel(workout_id, rpe, note, updated_at) VALUES (?,?,?,?)
+                               ON CONFLICT(workout_id) DO UPDATE SET rpe=excluded.rpe, note=excluded.note,
+                               updated_at=excluded.updated_at""", (workout_id, rpe, note, stamp))
+        return {"rpe": rpe, "note": note, "updated_at": stamp}
+
+    def feel(self, workout_id: str) -> dict:
+        with self.lock:
+            row = self.db.execute("SELECT rpe, note, updated_at FROM workout_feel WHERE workout_id=?",
+                                  (workout_id,)).fetchone()
+        return dict(row) if row else {}
+
+    def workouts_without_bests(self, method: int, sports: list[str]) -> list[str]:
+        with self.lock:
+            rows = self.db.execute(f"""SELECT w.id FROM workouts w LEFT JOIN workout_bests b ON b.workout_id = w.id
+                                       WHERE w.sport IN ({','.join('?' * len(sports))})
+                                       AND (b.workout_id IS NULL OR b.method != ?) ORDER BY w.ts""",
+                                   [*sports, method]).fetchall()
+        return [row[0] for row in rows]
+
+    def save_bests(self, rows: list[tuple[str, int, dict]]):
+        with self.lock, self.transaction():
+            self.db.executemany("""INSERT INTO workout_bests(workout_id, method, bests) VALUES (?,?,?)
+                                   ON CONFLICT(workout_id) DO UPDATE SET method=excluded.method, bests=excluded.bests""",
+                                [(workout_id, method, _dumps(bests)) for workout_id, method, bests in rows])
+
+    def cached_bests(self, method: int) -> list[dict]:
+        with self.lock:
+            rows = self.db.execute("""SELECT w.id, w.ts, w.sport, b.bests FROM workout_bests b JOIN workouts w ON w.id = b.workout_id
+                                      WHERE b.method = ? ORDER BY w.ts""", (method,)).fetchall()
+        return [{"id": row[0], "ts": row[1], "sport": row[2], "bests": json.loads(row[3])} for row in rows]
 
     def add(self, workouts: list[dict], source: tuple[str, str, bytes] | None = None) -> dict:
         """Store parsed workouts and, optionally, the original upload (sha256, filename, bytes).
@@ -242,15 +312,22 @@ class LibraryStore:
         a day of margin on both sides for time zones; callers still filter by their exact local day."""
         where, params = [], []
         if since is not None:
-            where.append("ts >= ?")
+            where.append("w.ts >= ?")
             params.append((since - timedelta(days=1)).isoformat())
         if until is not None:
-            where.append("ts < ?")
+            where.append("w.ts < ?")
             params.append((until + timedelta(days=2)).isoformat())
-        sql = "SELECT summary FROM workouts" + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY ts DESC, id"
+        sql = ("SELECT w.summary, f.rpe, f.note FROM workouts w LEFT JOIN workout_feel f ON f.workout_id = w.id"
+               + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY w.ts DESC, w.id")
         with self.lock:
             rows = self.db.execute(sql, params).fetchall()
-        return [json.loads(row[0]) for row in rows]
+        result = []
+        for row in rows:
+            item = json.loads(row[0])
+            if row[1] is not None or row[2]:
+                item["feel"] = {"rpe": row[1], "note": row[2]}
+            result.append(item)
+        return result
 
     def highest_heart_rate(self, low: int, high: int) -> int | None:
         with self.lock:
@@ -391,7 +468,8 @@ def _reference_schema(version: int) -> set:
 
 # JSON columns per table, checked row by row before a restore.
 _JSON_COLUMNS = {"workouts": ["summary", "body"], "context_revisions": ["content"],
-                 "proposals": ["content", "evidence"], "diary_questions": ["evidence"], "settings": ["value"]}
+                 "proposals": ["content", "evidence"], "diary_questions": ["evidence"], "settings": ["value"],
+                 "workout_bests": ["bests"]}
 
 
 def _check_json(db: sqlite3.Connection, version: int):

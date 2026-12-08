@@ -42,3 +42,23 @@ version = { attr = "fit_studio.__version__" }
 
 [tool.setuptools.package-data]
 fit_studio = ["static/*", "static/fonts/*"]
+
+[tool.ruff]
+line-length = 160
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B"]
+# l for laps reads well here; lambdas name small formatters; zip(strict=) would hide nothing new.
+ignore = ["E741", "E731", "B905"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["E402"]
+"tests/test_formats.py" = ["E402", "E501"]  # XML fixtures
+"e2e/*" = ["E402"]
+
+[tool.mypy]
+python_version = "3.11"
+files = ["fit_studio"]
+ignore_missing_imports = true
+warn_unused_ignores = true

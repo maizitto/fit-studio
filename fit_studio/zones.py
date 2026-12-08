@@ -54,9 +54,9 @@ def time_in_zones(workout: dict, max_hr: int) -> dict | None:
     total = sum(seconds)
     if total <= 0:
         return None
-    for zone, amount in zip(table, seconds):
-        zone["seconds"] = round(amount)
-        zone["pct"] = round(amount / total * 100, 1)
+    for row, amount in zip(table, seconds):
+        row["seconds"] = round(amount)
+        row["pct"] = round(amount / total * 100, 1)
     return {"max_hr": max_hr, "zones": table, "seconds_with_hr": round(total),
             "basis": "active time" if active else "recorded time (pauses unknown)",
             "rule": "Share of maximum heart rate: <65%, 65-80%, 80-88%, 88-95%, >=95%."}

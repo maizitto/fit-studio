@@ -240,9 +240,11 @@ def build_rows(workout, cuts, boundary_times=None):
         else:
             metrics["pace"] = None
         metrics.update({"i": i + 1, "dist_m": round(end - start, 6), "dur_s": round(seconds, 6) if seconds is not None else None})
-        normalized.append([round(metrics[field], 1) if valid(metrics.get(field)) and field not in {"i", "dist_m", "dur_s"} else metrics.get(field) for field in FIELDS])
+        normalized.append([round(metrics[field], 1) if valid(metrics.get(field)) and field not in {"i", "dist_m", "dur_s"} else metrics.get(field)
+                           for field in FIELDS])
         qualities.append({"i": i + 1, "start_m": start, "end_m": end,
-                          "duration_basis": "distance_samples_active_time" if sample["duration"] is not None else "source_lap_summary" if seconds is not None else "unavailable",
+                          "duration_basis": ("distance_samples_active_time" if sample["duration"] is not None
+                                             else "source_lap_summary" if seconds is not None else "unavailable"),
                           "elapsed_s": round(sample["elapsed_s"], 3) if sample["elapsed_s"] is not None else None,
                           "estimated_metrics": estimated, "sample_coverage_pct": sample["coverage"]})
         any_estimated |= bool(estimated)

@@ -217,20 +217,21 @@ class BackupTests(unittest.TestCase):
 
     def test_older_backup_is_upgraded(self):
         """A backup made by FIT Studio 3.0 (schema 3) restores and gains the new tables."""
-        from fit_studio.store import MIGRATIONS
+        from fit_studio.store import SCHEMA_VERSION
         path = self.backup_file()
         old = sqlite3.connect(path)
+        old.execute("DROP TABLE workout_feel")
+        old.execute("DROP TABLE workout_bests")
         old.execute("DROP TABLE assistant_activity")
         old.execute("DROP TABLE settings")
         old.execute("PRAGMA user_version=3")
         old.commit()
         old.execute("VACUUM")
         old.close()
-        self.assertEqual(len(MIGRATIONS), 4)
         store = self.client.app.state.store
         result = store.restore(path)
         self.assertEqual(result["workouts"], 7)
-        self.assertEqual(store.db.execute("PRAGMA user_version").fetchone()[0], 4)
+        self.assertEqual(store.db.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION)
         store.set_setting("max_hr", 180)
         self.assertEqual(store.setting("max_hr"), 180)
 

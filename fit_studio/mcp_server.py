@@ -19,6 +19,7 @@ from .context import ContextError, TrainingContext
 from .diary import Diary
 from .exports import IDENTIFIERS, is_location
 from .importers import LAP_FIELDS, SWIM_FIELDS
+from .records import efficiency, records
 from .splits import SplitProblem, custom_splits
 from .store import LibraryStore
 from .training import Training
@@ -26,8 +27,9 @@ from .zones import time_in_zones
 
 INSTRUCTIONS = """FIT Studio holds the athlete's imported workouts, current goal and training plan.
 Read before you advise: call get_training_context, get_plan_adherence, get_weekly_summary and
-list_diary_questions first; open single workouts with get_workout only when you need their splits,
+list_diary_questions first; get_records and get_efficiency_trend show progress over time; open single workouts with get_workout only when you need their splits,
 and use get_splits for other split lengths (400 m, a mile, every 5 minutes).
+The athlete may rate effort (rpe 1-10) and add a note to a workout: read them as how it felt.
 To compare a session with similar earlier ones, use get_comparable_workouts and quote its reasons.
 You cannot change the goal or plan. Use propose_change with the base_version you read;
 the athlete reviews it in FIT Studio and may approve all of it, only some changes, or reject it.
@@ -73,11 +75,15 @@ def build_server(data_dir: Path | str | None = None, read_only: bool | None = No
     def get_workout(workout_id: str) -> dict:
         """One workout with session totals, splits or swim sets, units and data-quality notes.
         hr_zones (time in five heart-rate zones) is included when the athlete set a maximum heart rate.
+        athlete_feel is the athlete's own effort rating (1-10) and note, or null.
         Samples, GPS and identifiers are not included."""
         workout = store.get(workout_id)
         if workout is None:
             return {"error": "not_found", "message": "No workout with this id."}
         view = {"workout_id": workout_id, **assistant_view(workout)}
+        feel = store.feel(workout_id)
+        view["athlete_feel"] = ({"rpe": feel.get("rpe"), "note": feel.get("note") or None,
+                                 "scale": "rpe 1 = very easy, 10 = maximal; written by the athlete"} if feel else None)
         max_hr = store.setting("max_hr")
         if max_hr is not None:
             view["hr_zones"] = time_in_zones(workout, max_hr)  # None when there are no heart-rate samples
@@ -113,8 +119,25 @@ def build_server(data_dir: Path | str | None = None, read_only: bool | None = No
     @tool
     def get_weekly_summary(weeks: int = 8) -> dict:
         """Totals per Monday-to-Sunday week (up to 52): sessions, minutes, distance, per sport,
-        longest session, and planned minutes for the same week."""
+        longest session, planned minutes for the same week, and effort load (the athlete's
+        effort rating 1-10 x minutes, over rated sessions only)."""
         return training.weekly(weeks)
+
+    @tool
+    def get_records(months: int | None = None) -> dict:
+        """Personal bests: fastest 1 km, mile, 5 km, 10 km, half and full marathon found inside any run
+        (elapsed time, from distance samples), and best average cycling power over 5 s to 60 min.
+        Top 3 each, with workout ids. months limits to recent workouts (e.g. 12); omit for all time."""
+        if months is not None and not 1 <= months <= 120:
+            return {"error": "invalid_months", "message": "months must be between 1 and 120."}
+        return records(store, months)
+
+    @tool
+    def get_efficiency_trend(months: int = 12) -> dict:
+        """Aerobic efficiency of runs over time: speed (m/min) divided by average heart rate, with a
+        rolling median of 5 runs. Only steady runs of 20+ minutes, not hilly, and easy runs only when
+        the athlete set a maximum heart rate. A trend affected by heat, hills and fatigue, not a test."""
+        return efficiency(store, months)
 
     @tool
     def get_proposal(proposal_id: str) -> dict:
@@ -201,7 +224,8 @@ def assistant_view(workout: dict) -> dict:
     Imported files can carry arbitrary extra keys (routes, place names, device serials);
     none of them pass unless listed here. No samples, no GPS, no identifiers.
     """
-    quality = workout.get("quality") if isinstance(workout.get("quality"), dict) else {}
+    quality = workout.get("quality")
+    quality = quality if isinstance(quality, dict) else {}
     warnings = [{"code": w.get("code"), "level": w.get("level"), "message": str(w.get("message", ""))[:300]}
                 for w in quality.get("warnings", []) if isinstance(w, dict)]
     view = {"sport": workout.get("sport") if _scalar(workout.get("sport")) else None,
@@ -226,6 +250,8 @@ def _brief(summary: dict) -> dict:
     return {"id": summary["id"], "sport": summary.get("sport"), "start": summary.get("ts"),
             **{key: session.get(key) for key in keys},
             "laps": summary.get("lap_count"),
+            "rpe": (summary.get("feel") or {}).get("rpe"),
+            "note": ((summary.get("feel") or {}).get("note") or None),
             "warnings": [w.get("code") for w in (summary.get("quality") or {}).get("warnings", [])]}
 
 

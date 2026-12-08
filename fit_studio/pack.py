@@ -6,13 +6,14 @@ Only summaries go in: no samples, GPS or device identifiers.
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
+from typing import Any
 
 from .training import local_day
 
 MAX_WEEKS = 26
 MAX_RECENT = 60
 
-HEADINGS = {
+HEADINGS: dict[str, dict[str, Any]] = {
     "en": {"title": "My training context (FIT Studio)", "generated": "Generated", "intro":
            "Training data exported from FIT Studio for you to read. Missing values are unknown, not zero. "
            "If you suggest changes to the plan, list them per date so I can apply them myself.",
@@ -22,8 +23,8 @@ HEADINGS = {
            "weeks": "Weekly totals", "recent": "Recent sessions", "diary": "Diary questions", "no_diary": "No questions.",
            "conclusion": "Conclusion", "open": "open", "closed": "closed",
            "cols_plan": ["Date", "Sport", "Planned", "Description", "Status", "Actual"],
-           "cols_week": ["Week from", "Sessions", "Minutes", "Planned min", "km", "Longest"],
-           "cols_recent": ["Date", "Sport", "Minutes", "km", "Avg HR", "Pace /km", "Ascent m"],
+           "cols_week": ["Week from", "Sessions", "Minutes", "Planned min", "km", "Longest", "Effort load"],
+           "cols_recent": ["Date", "Sport", "Minutes", "km", "Avg HR", "Pace /km", "Ascent m", "Effort 1-10", "Note"],
            "status": {"done": "done", "different": "different", "missed": "missed", "upcoming": "upcoming"},
            "unplanned": "Workouts not in the plan", "sports": {},
            "note": "Summaries only: no samples, GPS or device identifiers."},
@@ -36,8 +37,8 @@ HEADINGS = {
            "weeks": "Totali settimanali", "recent": "Sessioni recenti", "diary": "Domande del diario", "no_diary": "Nessuna domanda.",
            "conclusion": "Conclusione", "open": "aperta", "closed": "chiusa",
            "cols_plan": ["Data", "Sport", "Previsto", "Descrizione", "Stato", "Fatto"],
-           "cols_week": ["Settimana dal", "Sessioni", "Minuti", "Min previsti", "km", "Più lunga"],
-           "cols_recent": ["Data", "Sport", "Minuti", "km", "FC media", "Passo /km", "Dislivello m"],
+           "cols_week": ["Settimana dal", "Sessioni", "Minuti", "Min previsti", "km", "Più lunga", "Carico fatica"],
+           "cols_recent": ["Data", "Sport", "Minuti", "km", "FC media", "Passo /km", "Dislivello m", "Fatica 1-10", "Nota"],
            "status": {"done": "fatto", "different": "diverso", "missed": "saltato", "upcoming": "in programma"},
            "unplanned": "Allenamenti fuori piano",
            "sports": {"running": "corsa", "cycling": "ciclismo", "swimming": "nuoto", "walking": "camminata",
@@ -67,7 +68,8 @@ def build_pack(store, context, training, diary, weeks: int = 8, today: date | No
                        "minutes": _number((session.get("dur_s") or 0) / 60) if session.get("dur_s") else None,
                        "km": round(dist / 1000, 2) if dist else None, "fc_avg": _number(session.get("fc_avg")),
                        "pace": session.get("pace_avg") if item.get("sport") in {"running", "walking", "hiking"} else None,
-                       "ascent_m": _number(session.get("asc_m")), "id": item["id"]})
+                       "ascent_m": _number(session.get("asc_m")), "rpe": (item.get("feel") or {}).get("rpe"),
+                       "note": (item.get("feel") or {}).get("note") or None, "id": item["id"]})
         if len(recent) >= MAX_RECENT:
             break
     adherence = training.adherence(today=today)
@@ -130,9 +132,9 @@ def to_markdown(pack: dict, lang: str = "en") -> str:
     while weeks and not weeks[0]["sessions"] and not weeks[0].get("planned_sessions"):
         weeks = weeks[1:]  # leave out the empty weeks before anything happened
     out += [f"## {h['weeks']}", "", _table(h["cols_week"], [[w["week_start"], w["sessions"], _number(w["minutes"]),
-            w.get("planned_minutes"), w["dist_km"], _number(w.get("longest_minutes"))] for w in weeks]), ""]
+            w.get("planned_minutes"), w["dist_km"], _number(w.get("longest_minutes")), w.get("rpe_load")] for w in weeks]), ""]
     out += [f"## {h['recent']}", "", _table(h["cols_recent"], [[r["date"], sport(r["sport"]), r["minutes"], r["km"], r["fc_avg"],
-            r["pace"], r["ascent_m"]] for r in pack["recent_sessions"]]), ""]
+            r["pace"], r["ascent_m"], r.get("rpe"), r.get("note")] for r in pack["recent_sessions"]]), ""]
     out.append(f"## {h['diary']}")
     if pack["diary"]:
         for question in pack["diary"]:

@@ -1,5 +1,4 @@
 """Distance conservation, real boundaries and explicit timing-estimate regressions."""
-import copy
 import json
 from pathlib import Path
 import sys
@@ -151,7 +150,8 @@ class KilometreSplitTests(unittest.TestCase):
         self.assertEqual(column(next(item for item in running if item["session"]["dist_m"] == 6420), "dist_m"), [1000] * 6 + [420])
 
     def test_swim_and_non_distance_activities_are_unchanged(self):
-        source = activity(); source["sport"] = "swimming"
+        source = activity()
+        source["sport"] = "swimming"
         result = parse(source)
         self.assertEqual(result["laps"], source["laps"])
         self.assertNotIn("split_policy", result)

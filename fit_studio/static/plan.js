@@ -153,6 +153,14 @@ function adherenceSummary(a) {
   return `<p class="adherence-line"><strong>${escape(head)}</strong> ${escape(rest)}${escape(off)}</p>`;
 }
 
+function planExports(sessions) {
+  const today = new Date(), iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  const upcoming = sessions.filter((s) => s.date >= iso).length;
+  return `<div class="plan-exports"><a class="button button-outline button-small" href="/api/plan/calendar.ics?lang=${window.FIT_LANG || "en"}" download>${icon("calendar")}${escape(t("Add to calendar (.ics)"))}</a>
+    ${upcoming ? `<a class="button button-outline button-small" href="/api/plan/workouts.zip" download>${icon("export")}${escape(t("Workouts for the watch ({n} .fit)", { n: upcoming }))}</a>` : ""}
+    <p class="option-note">${escape(t("The calendar file updates the same events when you import it again. Each .fit workout is one timed step named after the session; many Garmin watches load them from GARMIN/NewFiles over USB."))}</p></div>`;
+}
+
 function planView() {
   const plan = planState.context?.plan;
   const sessions = plan?.content.sessions || [];
@@ -161,7 +169,7 @@ function planView() {
   const rows = sessions.map((s, i) => `<tr class="${entries[i]?.status || ""}"><td>${longDate(s.date)}</td><td>${escape(sportName(s.sport))}</td><td>${s.minutes} min</td><td data-user>${escape(s.description)}</td><td class="actual-cell">${actualCell(entries[i])}</td></tr>`).join("");
   const unplanned = a?.unplanned?.length ? `<p class="option-note">${t("Not in the plan:")} ${a.unplanned.map((w) => `<button class="link-button" data-open-actual="${escape(w.id)}">${escape(sportName(w.sport))} ${escape(formatDate(w.start))}</button>`).join(", ")}</p>` : "";
   const body = sessions.length ? `${a ? adherenceSummary(a) : ""}<div class="table-wrap"><table class="change-table plan-table"><thead><tr><th>Date</th><th>Sport</th><th>Time</th><th>Notes</th><th>Actual</th></tr></thead><tbody>${rows}</tbody></table></div>${unplanned}
-    <p class="option-note">${escape(t("Matched by sport and day. “Different” means the duration is more than {pct}% away from the plan.", { pct: a?.rule.duration_tolerance_pct ?? 25 }))}</p>${revisionNote(plan, "plan")}`
+    <p class="option-note">${escape(t("Matched by sport and day. “Different” means the duration is more than {pct}% away from the plan.", { pct: a?.rule.duration_tolerance_pct ?? 25 }))}</p>${planExports(sessions)}${revisionNote(plan, "plan")}`
     : `<p class="muted-line">No planned sessions yet.</p>${revisionNote(plan, "plan")}`;
   return `<div class="section-row"><h2 id="plan-title">Plan</h2><button class="text-button" data-edit="plan">${sessions.length ? "Edit" : "Add sessions"}</button></div>${body}`;
 }
@@ -170,16 +178,17 @@ function weeklyView() {
   const weeks = planState.weekly?.weeks || [];
   if (!weeks.some((w) => w.sessions || w.planned_minutes)) return `<div class="section-row"><h2>Weeks</h2></div><p class="muted-line">No workouts or planned sessions in the last 8 weeks.</p>`;
   const max = Math.max(60, ...weeks.map((w) => Math.max(w.minutes, w.planned_minutes)));
-  const width = 600, height = 170, base = 135, plot = 110, slot = (width - 20) / weeks.length, bar = Math.min(38, slot * .5);
+  const width = 600, height = 186, base = 135, plot = 110, slot = (width - 20) / weeks.length, bar = Math.min(38, slot * .5);
   const bars = weeks.map((w, i) => {
     const x = 10 + slot * (i + .5);
     const done = w.minutes / max * plot, planned = w.planned_minutes / max * plot;
-    const label = `Week of ${longDate(w.week_start)}: ${integer.format(w.minutes)} min recorded in ${w.sessions} sessions${w.planned_minutes ? `, ${w.planned_minutes} min planned` : ""}`;
+    const label = `Week of ${longDate(w.week_start)}: ${integer.format(w.minutes)} min recorded in ${w.sessions} sessions${w.planned_minutes ? `, ${w.planned_minutes} min planned` : ""}${w.rpe_load ? t(", effort load {n} from {k} rated", { n: integer.format(w.rpe_load), k: w.rated_sessions }) : ""}`;
     return `<g role="img" aria-label="${escape(label)}"><title>${escape(label)}</title>
       ${planned ? `<rect class="week-planned" x="${x - bar / 2 - 4}" y="${base - planned}" width="${bar + 8}" height="${planned}" rx="3"/>` : ""}
       ${done ? `<rect class="week-done" x="${x - bar / 2}" y="${base - done}" width="${bar}" height="${done}" rx="2"/>` : ""}
       <text class="overview-value" x="${x}" y="${base - Math.max(done, planned) - 6}" text-anchor="middle">${w.minutes ? integer.format(w.minutes) : ""}</text>
-      <text class="overview-axis" x="${x}" y="${base + 16}" text-anchor="middle">${escape(new Intl.DateTimeFormat(LOCALE, { day: "numeric", month: "short" }).format(new Date(`${w.week_start}T12:00:00`)))}</text></g>`;
+      <text class="overview-axis" x="${x}" y="${base + 16}" text-anchor="middle">${escape(new Intl.DateTimeFormat(LOCALE, { day: "numeric", month: "short" }).format(new Date(`${w.week_start}T12:00:00`)))}</text>
+      ${w.rpe_load ? `<text class="overview-axis week-load" x="${x}" y="${base + 32}" text-anchor="middle">${escape(t("load {n}", { n: integer.format(w.rpe_load) }))}</text>` : ""}</g>`;
   }).join("");
   return `<div class="section-row"><h2>Weeks</h2><span class="legend"><span class="legend-done"></span>Recorded min <span class="legend-planned"></span>Planned min</span></div>
     <svg class="weekly-svg" viewBox="0 0 ${width} ${height}" role="group" aria-label="Minutes per week, recorded and planned"><line class="overview-grid" x1="0" y1="${base}" x2="${width}" y2="${base}"/>${bars}</svg>
@@ -346,7 +355,7 @@ const TOOL_LABELS = {
   list_workouts: "Listed workouts", get_workout: "Opened a workout", get_splits: "Asked for splits",
   get_training_context: "Read goal and plan", get_plan_adherence: "Read plan versus actual", get_weekly_summary: "Read weekly totals",
   get_proposal: "Checked a suggestion", get_comparable_workouts: "Compared workouts", list_diary_questions: "Read the diary",
-  propose_change: "Proposed a change",
+  propose_change: "Proposed a change", get_records: "Read personal bests", get_efficiency_trend: "Read the efficiency trend",
 };
 
 async function loadActivity() {

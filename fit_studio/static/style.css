@@ -216,6 +216,9 @@ h1::after { content: "."; color: var(--accent); }
 .date-filters { display: flex; gap: 12px; padding: 0 20px 14px; align-items: end; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
 .date-filters label { display: flex; flex-direction: column; gap: 4px; }
 .date-filters input { border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; }
+.date-filters input[type="number"] { width: 88px; }
+.date-filters .check-filter { flex-direction: row; align-items: center; gap: 6px; padding-bottom: 7px; }
+.date-filters .check-filter input { accent-color: var(--ink); }
 .table-wrap { overflow-x: auto; }
 .workout-table { width: 100%; border-collapse: collapse; }
 .workout-table th { text-align: left; font-size: 11px; font-weight: 400; color: var(--muted); padding: 10px 12px; border-top: 1px solid var(--line-strong); border-bottom: 1px solid var(--line); }
@@ -538,3 +541,60 @@ h1::after { content: "."; color: var(--accent); }
 #assistant-panel .activity-list li { border-bottom-color: rgba(255, 255, 255, .12); }
 #assistant-panel .assistant-activity .muted-line, #assistant-panel .assistant-activity .option-note { color: rgba(255, 255, 255, .72); }
 .pack-text { width: 100%; min-height: 220px; border: 1px solid var(--line); border-radius: 12px; padding: 12px; font: 12px/1.5 "IBM Plex Mono", monospace; background: var(--wash); resize: vertical; }
+
+/* How it felt: effort 1-10 and a note. */
+.feel-section { padding: 18px 20px; border-bottom: 1px solid var(--line); }
+.rpe-scale { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 4px; border: 0; margin: 0 0 10px; padding: 0; }
+.rpe-scale legend { font-size: 12px; color: var(--muted); margin-bottom: 8px; padding: 0; }
+.rpe-option { position: relative; }
+.rpe-option input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.rpe-option span { display: flex; align-items: center; justify-content: center; height: 32px; border: 1px solid var(--line); border-radius: 8px; font-family: var(--mono); font-size: 13px; transition: background .15s, border-color .15s, color .15s; }
+.rpe-option input:hover + span { border-color: var(--ink); }
+.rpe-option input:focus-visible + span { box-shadow: 0 0 0 3px var(--accent-soft); border-color: var(--ink); }
+.rpe-option input:checked + span { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.rpe-option:nth-child(n+9) input:checked + span { background: var(--accent); border-color: var(--accent); color: var(--ink); }
+#feel-note { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; resize: vertical; font-size: 14px; }
+#feel-note:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 3px var(--accent-soft); }
+.feel-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; }
+.feel-actions small { color: var(--muted); font-size: 12px; }
+.rpe-chip { font-family: var(--mono); font-size: 11px; padding: 1px 6px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); }
+.note-mark { color: var(--muted); }
+
+/* Progress: personal bests and efficiency. */
+#progress-view .panel + .panel { margin-top: 20px; }
+#power-panel[hidden] { display: none; }
+.range-switch { display: inline-flex; gap: 4px; border: 1px solid var(--line); border-radius: 999px; padding: 3px; }
+.chip-button { border: 0; background: transparent; border-radius: 999px; padding: 6px 14px; font-size: 13px; }
+.chip-button:hover { background: var(--wash); }
+.chip-button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.records-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.records-table thead th { text-align: left; font-family: var(--mono); font-size: 11px; font-weight: 400; color: var(--muted); padding: 8px 10px 8px 0; border-bottom: 1px solid var(--line-strong); text-transform: uppercase; }
+.records-table tbody th { text-align: left; font-weight: 600; padding: 10px 10px 10px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.records-table td { padding: 6px 10px 6px 0; border-bottom: 1px solid var(--line); }
+.records-table td.record-empty { color: var(--faint); }
+.record-effort { display: flex; flex-direction: column; align-items: flex-start; border: 0; background: transparent; padding: 4px 8px; margin-left: -8px; border-radius: 8px; text-align: left; }
+.record-effort:hover, .record-effort:focus-visible { background: var(--accent-soft); outline: none; }
+.record-effort strong { font-family: var(--mono); font-size: 15px; font-weight: 500; }
+.record-effort small { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.records-table tbody tr td:nth-child(2) .record-effort strong { color: var(--accent-ink); }
+.trend-pill { font-family: var(--mono); font-size: 12px; padding: 3px 10px; border-radius: 999px; background: var(--wash); }
+.trend-pill.up { background: var(--accent-soft); color: var(--accent-ink); }
+.efficiency-svg { margin-top: 10px; }
+.ef-line { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; }
+.ef-dot { fill: var(--paper); stroke: var(--ink); stroke-width: 1.6; cursor: pointer; }
+.ef-dot:hover, .ef-dot:focus-visible { fill: var(--ink); outline: none; }
+.legend-dot { border-radius: 50% !important; border: 1.6px solid var(--ink); }
+.legend-line { height: 3px !important; background: var(--accent); }
+.week-load { font-size: 10px; fill: var(--accent-ink); }
+.plan-exports { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.plan-exports .button { display: inline-flex; align-items: center; gap: 6px; }
+.plan-exports .option-note { flex-basis: 100%; margin-top: 4px; }
+
+/* Route drawn from GPS samples, no map tiles. */
+.route-section { padding: 18px 20px; border-bottom: 1px solid var(--line); }
+.route-svg { display: block; width: 100%; height: auto; max-height: 340px; background: var(--wash); border-radius: 12px; stroke: none; }
+.route-line { fill: none; stroke: var(--ink); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+.route-start { fill: var(--accent); stroke: var(--paper); stroke-width: 1.5; }
+.route-end { fill: var(--ink); stroke: var(--paper); stroke-width: 1.5; }
+.route-km circle { fill: var(--paper); stroke: var(--ink); stroke-width: 1; }
+.route-km text { font-family: var(--mono); font-size: 8px; fill: var(--ink); stroke: none; }
