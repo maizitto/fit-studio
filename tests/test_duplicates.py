@@ -37,7 +37,7 @@ class RuleTests(unittest.TestCase):
 
 class ApiTests(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory()
+        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(self.folder.cleanup)
         self.app = create_app(self.folder.name)
         self.addCleanup(self.app.state.store.close)
@@ -93,7 +93,7 @@ class ApiTests(unittest.TestCase):
         from fit_studio.duplicates import exclude
         from fit_studio.records import METHOD, new_records, workout_records
         from fit_studio.store import LibraryStore
-        folder = tempfile.TemporaryDirectory()
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
         store = LibraryStore(folder.name)
         self.addCleanup(store.close)

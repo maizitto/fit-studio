@@ -27,7 +27,7 @@ def free_port() -> int:
 
 class SandboxTests(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory()
+        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.root = Path(self.folder.name) / "Sandbox"
         self.where = prepare(self.root)
         self.app = create_app(self.where["library"], inbox=True)
@@ -102,7 +102,7 @@ class SandboxTests(unittest.TestCase):
         self.assertEqual(list(self.where["inbox"].iterdir()), [])
 
     def test_not_available_in_a_normal_library(self):
-        with tempfile.TemporaryDirectory() as other:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as other:
             app = create_app(other)
             client = TestClient(app, base_url="http://127.0.0.1")
             self.assertEqual(client.get("/api/sandbox").status_code, 404)
@@ -133,7 +133,7 @@ class ExampleRulesTests(unittest.TestCase):
 
 class ConnectTests(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory()
+        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.app = create_app(self.folder.name)
         self.client = TestClient(self.app, base_url="http://127.0.0.1")
 

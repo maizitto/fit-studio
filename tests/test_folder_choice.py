@@ -23,7 +23,7 @@ def finished(stdout: str, code: int = 0) -> subprocess.CompletedProcess:
 
 class ChooseFolderTests(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory()
+        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.root = Path(self.folder.name)
         self.app = create_app(self.root / "library", inbox=True)
         self.client = TestClient(self.app, base_url="http://127.0.0.1")
@@ -36,7 +36,8 @@ class ChooseFolderTests(unittest.TestCase):
         self.folder.cleanup()
 
     def test_macos_dialog_gets_start_and_prompt_as_arguments(self):
-        start = self.root / "it's \"quoted\""
+        # Quotes test the AppleScript escaping; Windows does not allow " in names, so only the apostrophe there.
+        start = self.root / ("it's quoted" if os.name == "nt" else "it's \"quoted\"")
         start.mkdir()
         with mock.patch.object(app_module.sys, "platform", "darwin"), \
                 mock.patch.object(app_module.subprocess, "run", return_value=finished("/Users/a/Runs/\n")) as run:

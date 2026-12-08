@@ -22,7 +22,7 @@ TODAY = date(2026, 12, 7)
 
 class PackTests(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory()
+        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.store = LibraryStore(self.folder.name)
         context = TrainingContext(self.store)
         workouts = demo_workouts(today=TODAY)
@@ -62,7 +62,7 @@ class PackTests(unittest.TestCase):
         self.assertIn("| a / b c |", text)
 
     def test_endpoint(self):
-        folder = tempfile.TemporaryDirectory()
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
         with TestClient(create_app(folder.name), base_url="http://127.0.0.1") as client:
             client.post("/api/demo", headers={"X-Fit-Studio": "1"})

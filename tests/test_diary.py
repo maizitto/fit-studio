@@ -15,7 +15,7 @@ from fit_studio.store import LibraryStore
 
 class DiaryTests(unittest.TestCase):
     def setUp(self):
-        folder = tempfile.TemporaryDirectory()
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
         self.store = LibraryStore(folder.name)
         self.addCleanup(self.store.close)
@@ -80,7 +80,7 @@ class DiaryTests(unittest.TestCase):
 
 class DiaryAnswerTests(unittest.TestCase):
     def setUp(self):
-        folder = tempfile.TemporaryDirectory()
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
         self.folder = folder.name
         self.store = LibraryStore(folder.name)

@@ -57,7 +57,7 @@ class ZoneTests(unittest.TestCase):
         self.assertEqual(highest_recorded([{"session": {"fc_max": 168}}, {"session": {"fc_max": 250}}, {"session": {}}]), 168)
 
     def test_api(self):
-        folder = tempfile.TemporaryDirectory()
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
         with TestClient(create_app(folder.name), base_url="http://127.0.0.1") as client:
             headers = {"X-Fit-Studio": "1"}
@@ -86,7 +86,7 @@ class McpZoneTests(unittest.IsolatedAsyncioTestCase):
         from fit_studio.mcp_server import build_server
         from fit_studio.store import LibraryStore
 
-        folder = tempfile.TemporaryDirectory()
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
         store = LibraryStore(folder.name)
         workout_id = store.add(demo_workouts())["added"][0]

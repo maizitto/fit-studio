@@ -28,7 +28,7 @@ def free_port() -> int:
 
 class HttpMcpTests(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory()
+        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.port = free_port()
         self.http = HttpMcp(self.folder.name)
         self.http.start(self.port)

@@ -39,7 +39,7 @@ def free_port() -> int:
 class BrowserTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.folder = tempfile.TemporaryDirectory()
+        cls.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         cls.port = free_port()
         config = uvicorn.Config(create_app(cls.folder.name), host="127.0.0.1", port=cls.port, log_level="warning")
         cls.server = uvicorn.Server(config)
@@ -259,7 +259,7 @@ class SandboxTourTests(unittest.TestCase):
     """The guided tour in a sandbox: steps, the example assistant over MCP, its suggestion in Plan."""
 
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory()
+        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         where = prepare(Path(self.folder.name) / "Sandbox")
         self.app = create_app(where["library"], inbox=True)
         port = free_port()

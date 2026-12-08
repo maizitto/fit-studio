@@ -187,7 +187,7 @@ class ExportTests(unittest.TestCase):
 
 class ApiTests(unittest.TestCase):
     def setUp(self):
-        self.data_dir = tempfile.TemporaryDirectory()
+        self.data_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(self.data_dir.cleanup)
         self.client = self.start()
         self.headers = {"X-Fit-Studio": "1"}

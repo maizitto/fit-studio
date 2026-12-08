@@ -105,7 +105,7 @@ def apple_export(entity: bool = False, route: bool = True) -> bytes:
 
 class AppleHealthTests(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory()
+        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.store = LibraryStore(Path(self.folder.name) / "lib")
 
     def tearDown(self):
@@ -171,7 +171,7 @@ class AppleHealthTests(unittest.TestCase):
 
 class InboxTests(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory()
+        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.data = Path(self.folder.name) / "lib"
         self.inbox = Path(self.folder.name) / "inbox"
         self.inbox.mkdir()
@@ -317,7 +317,7 @@ class StructuredSessionTests(unittest.TestCase):
         self.assertIn("5 × (3 min @ 4:10–4:25/km", text)
 
     def test_proposal_with_steps_and_owner_edit_keeps_them(self):
-        with tempfile.TemporaryDirectory() as folder:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             store = LibraryStore(folder)
             context = TrainingContext(store)
             proposal = context.propose("plan", 0, self.plan(), "Add intervals.", "assistant via MCP")
@@ -384,7 +384,7 @@ class AnalysisTests(unittest.TestCase):
 
 class LibraryTests(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory()
+        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.app = create_app(self.folder.name)
         self.client = TestClient(self.app, base_url="http://127.0.0.1")
         self.store = self.app.state.store

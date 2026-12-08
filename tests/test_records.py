@@ -82,7 +82,7 @@ class BestPowerTests(unittest.TestCase):
 
 class LibraryRecordsTests(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory()
+        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.store = LibraryStore(self.folder.name)
         self.workouts = demo_workouts(today=TODAY)
         self.store.add(self.workouts)
@@ -132,7 +132,7 @@ class LibraryRecordsTests(unittest.TestCase):
 
 class RecordsApiTests(unittest.TestCase):
     def test_endpoints(self):
-        folder = tempfile.TemporaryDirectory()
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
         client = TestClient(create_app(folder.name), base_url="http://127.0.0.1")
         client.post("/api/demo", headers={"X-Fit-Studio": "1"})

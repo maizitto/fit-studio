@@ -78,7 +78,7 @@ class CalendarTests(unittest.TestCase):
 
 class ApiTests(unittest.TestCase):
     def test_downloads(self):
-        folder = tempfile.TemporaryDirectory()
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
         client = TestClient(create_app(folder.name), base_url="http://127.0.0.1")
         self.assertEqual(client.get("/api/plan/calendar.ics").status_code, 404)

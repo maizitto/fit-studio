@@ -25,7 +25,7 @@ def shorter_tempo():
 
 class ContextRules(unittest.TestCase):
     def setUp(self):
-        folder = tempfile.TemporaryDirectory()
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
         self.store = LibraryStore(folder.name)
         self.addCleanup(self.store.close)
@@ -122,7 +122,7 @@ class ContextRules(unittest.TestCase):
 
 class ContextApi(unittest.TestCase):
     def setUp(self):
-        folder = tempfile.TemporaryDirectory()
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
         app = create_app(folder.name)
         self.addCleanup(app.state.store.close)
@@ -181,7 +181,7 @@ class McpStdio(unittest.IsolatedAsyncioTestCase):
         from mcp import ClientSession, StdioServerParameters
         from mcp.client.stdio import stdio_client
 
-        folder = tempfile.TemporaryDirectory()
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
         store = LibraryStore(folder.name)
         workout_id = store.add(demo_workouts())["added"][0]
@@ -233,7 +233,7 @@ class McpStdio(unittest.IsolatedAsyncioTestCase):
     async def test_training_context_has_the_latest_decisions(self):
         from fit_studio.mcp_server import build_server
 
-        folder = tempfile.TemporaryDirectory()
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
         store = LibraryStore(folder.name)
         context = TrainingContext(store)
@@ -255,7 +255,7 @@ class McpStdio(unittest.IsolatedAsyncioTestCase):
     async def test_read_only_mode_has_no_write_tool(self):
         from fit_studio.mcp_server import build_server
 
-        folder = tempfile.TemporaryDirectory()
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
         tools = {tool.name for tool in await build_server(folder.name, read_only=True).list_tools()}
         self.assertIn("get_training_context", tools)

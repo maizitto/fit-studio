@@ -90,6 +90,11 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install pipx
+      # The runner's own pipx home (/opt/pipx) is not writable by this pipx: use one in the job's temp folder.
+      - run: |
+          echo "PIPX_HOME=$RUNNER_TEMP/pipx" >> "$GITHUB_ENV"
+          echo "PIPX_BIN_DIR=$RUNNER_TEMP/pipx/bin" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/pipx/bin" >> "$GITHUB_PATH"
       - run: python -m pipx install .
       - run: fit-studio --version
       - run: test -f "$(python -m pipx environment --value PIPX_LOCAL_VENVS)/fit-studio/lib/python3.12/site-packages/fit_studio/static/index.html"

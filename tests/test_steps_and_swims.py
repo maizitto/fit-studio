@@ -85,7 +85,7 @@ class StructuredTests(unittest.TestCase):
         self.assertEqual([(r["lap"], r["target"], r["in_target_pct"]) for r in reps["reps"]], [(2, None, None), (4, None, None)])
 
     def test_earlier_imports_read_steps_from_the_original_file(self):
-        folder = tempfile.TemporaryDirectory()
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
         store = LibraryStore(folder.name)
         self.addCleanup(store.close)
@@ -107,7 +107,7 @@ class PlanRepsTests(unittest.TestCase):
     def setUp(self):
         from fit_studio.context import TrainingContext
         from fit_studio.training import Training
-        folder = tempfile.TemporaryDirectory()
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
         self.store = LibraryStore(folder.name)
         self.addCleanup(self.store.close)
@@ -176,7 +176,7 @@ class SwimTests(unittest.TestCase):
         self.assertEqual(swim["swim_sets"], self.EXPECTED)
 
     def test_stored_swims_are_rebuilt_once(self):
-        folder = tempfile.TemporaryDirectory()
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
         store = LibraryStore(folder.name)
         self.addCleanup(store.close)

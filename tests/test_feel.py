@@ -27,7 +27,7 @@ HEADERS = {"X-Fit-Studio": "1"}
 
 class StoreFeelTests(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory()
+        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.store = LibraryStore(self.folder.name)
         self.workouts = demo_workouts(today=TODAY)
         self.store.add(self.workouts)
@@ -97,7 +97,7 @@ class StoreFeelTests(unittest.TestCase):
 
 class ApiFeelTests(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory()
+        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.client = TestClient(create_app(self.folder.name), base_url="http://127.0.0.1")
         self.client.post("/api/demo", headers=HEADERS)
         self.ids = [w["id"] for w in self.client.get("/api/workouts").json()["workouts"]]
@@ -128,7 +128,7 @@ class ApiFeelTests(unittest.TestCase):
 class McpFeelTests(unittest.TestCase):
     def test_assistant_reads_feel(self):
         from fit_studio.mcp_server import build_server
-        folder = tempfile.TemporaryDirectory()
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         store = LibraryStore(folder.name)
         workouts = demo_workouts(today=TODAY)
         store.add(workouts)

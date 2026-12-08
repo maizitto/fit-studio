@@ -32,7 +32,7 @@ def D(day):
 
 class DemoCase(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory()
+        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.store = LibraryStore(self.folder.name)
         self.context = TrainingContext(self.store)
         workouts = demo_workouts(today=TODAY)
@@ -145,7 +145,7 @@ class PartialApprovalTests(DemoCase):
         self.assertEqual(result["target_date"], "2027-02-01")
 
     def test_rejection_note_over_api(self):
-        with tempfile.TemporaryDirectory() as folder:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             client = TestClient(create_app(folder), base_url="http://127.0.0.1")
             headers = {"X-Fit-Studio": "1"}
             client.post("/api/demo", headers=headers)
@@ -160,7 +160,7 @@ class PartialApprovalTests(DemoCase):
 
 class BackupTests(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory()
+        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.client = TestClient(create_app(self.folder.name), base_url="http://127.0.0.1")
         self.headers = {"X-Fit-Studio": "1"}
         self.client.post("/api/demo", headers=self.headers)
@@ -276,7 +276,7 @@ class BackupTests(unittest.TestCase):
 
 class WatcherTests(unittest.TestCase):
     def test_imports_new_files_once(self):
-        with tempfile.TemporaryDirectory() as data, tempfile.TemporaryDirectory() as inbox:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as data, tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as inbox:
             store = LibraryStore(data)
             doc = {"v": 1, "sport": "running", "ts": "2026-03-01T07:00:00Z", "session": {"dist_m": 5000, "dur_s": 1500}}
             Path(inbox, "run.json").write_text(json.dumps(doc))
@@ -295,7 +295,7 @@ class WatcherTests(unittest.TestCase):
             store.close()
 
     def test_missing_folder(self):
-        with tempfile.TemporaryDirectory() as data:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as data:
             with self.assertRaises(ValueError):
                 create_app(data, watch=Path(data) / "nope")
 
@@ -310,7 +310,7 @@ class PackagingTests(unittest.TestCase):
         self.assertTrue(out.startswith("FIT Studio 3."))
 
     def test_status_shows_mcp_command(self):
-        with tempfile.TemporaryDirectory() as folder:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             client = TestClient(create_app(folder), base_url="http://127.0.0.1")
             status = client.get("/api/status").json()
             self.assertEqual(status["mcp"]["args"][:2], [str(ROOT / "run.py"), "--mcp"])
@@ -357,7 +357,7 @@ class RestoreTests(DemoCase):
         self.assertEqual(self.context.current("plan")["content"], plan["content"])
 
     def test_restore_api(self):
-        folder = tempfile.TemporaryDirectory()
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
         with TestClient(create_app(folder.name), base_url="http://127.0.0.1") as client:
             headers = {"X-Fit-Studio": "1"}

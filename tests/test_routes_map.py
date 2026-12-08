@@ -16,7 +16,7 @@ HEADERS = {"X-Fit-Studio": "1"}
 
 class RoutesMapTests(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory()
+        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.app = create_app(Path(self.folder.name) / "library")
         self.client = TestClient(self.app, base_url="http://127.0.0.1")
 

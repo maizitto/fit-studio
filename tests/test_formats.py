@@ -140,7 +140,7 @@ class GzipTests(unittest.TestCase):
 
 class ZipImportTests(unittest.TestCase):
     def setUp(self):
-        self.folder = tempfile.TemporaryDirectory()
+        self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.client = TestClient(create_app(self.folder.name), base_url="http://127.0.0.1")
 
     def tearDown(self):
