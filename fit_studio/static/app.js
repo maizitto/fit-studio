@@ -166,13 +166,23 @@ async function openWorkout(id, rerender = true) {
   const sequence = ++state.detailSeq;
   state.activeId = id;
   if (rerender) renderLibrary();
+  const card = $("#detail-card");
+  const changed = state.detail?.id !== id;
+  card.setAttribute("aria-busy", "true");
   try {
     const detail = await (await api(`/api/workouts/${encodeURIComponent(id)}`)).json();
     if (sequence !== state.detailSeq) return;
     state.detail = detail;
     renderDetail();
+    if (changed) card.scrollTop = 0;
+    // One column: the detail sits under the list, so bring it into view.
+    if (rerender && singleColumn()) card.scrollIntoView({ behavior: motion(), block: "start" });
   } catch (error) { toast(error.message, true); }
+  finally { if (sequence === state.detailSeq) card.removeAttribute("aria-busy"); }
 }
+
+const singleColumn = () => window.matchMedia("(max-width: 980px)").matches;
+const motion = () => (window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
 
 function renderDetail() {
   const w = state.detail;
@@ -182,7 +192,7 @@ function renderDetail() {
   const listEntry = state.workouts.find((item) => item.id === w.id) || w;
   const issues = warnings(w);
   const qualityNotes = issues.length ? issues.map((item) => `<div class="quality-note ${item.level === "info" ? "" : "warning"}">${icon(item.level === "info" ? "file" : "alert")}<span>${escape(t(item.message))}</span></div>`).join("") : `<div class="quality-note">${icon("check")}<span>No issues reported.</span></div>`;
-  $("#detail-card").innerHTML = `<div class="detail-header">${sportIcon(w.sport)}<div><h2>${escape(sportName(w.sport))}${isDemo(w) ? ' <span class="example-tag">EXAMPLE</span>' : ""}</h2><small>${escape(formatDate(w.ts, true))} · ${escape(formatTime(w.ts))}</small></div>${dataBadge(listEntry)}</div>
+  $("#detail-card").innerHTML = `<button type="button" class="detail-back"><span aria-hidden="true">↑</span><span>Back to sessions</span></button><div class="detail-header">${sportIcon(w.sport)}<div><h2>${escape(sportName(w.sport))}${isDemo(w) ? ' <span class="example-tag">EXAMPLE</span>' : ""}</h2><small>${escape(formatDate(w.ts, true))} · ${escape(formatTime(w.ts))}</small></div>${dataBadge(listEntry)}</div>
     <div class="detail-stats"><div class="detail-stat"><small>Distance</small><strong>${metricValue(numeric(session.dist_m) ? session.dist_m / 1000 : null, "km")}</strong></div><div class="detail-stat"><small>Active time</small><strong>${escape(duration(session.dur_s))}</strong></div><div class="detail-stat"><small>Avg HR</small><strong>${metricValue(session.fc_avg, "bpm")}</strong></div></div>
     ${feelSection(w.feel || {})}
     <section class="insights-section" id="detail-insights" aria-live="polite"></section>
@@ -333,6 +343,11 @@ async function loadZones(editing = false) {
 }
 
 $("#detail-card").addEventListener("click", (event) => {
+  if (!event.target.closest(".detail-back")) return;
+  ($("#workout-rows tr.active") || $("#workout-table-wrap"))?.scrollIntoView({ behavior: motion(), block: "center" });
+});
+
+$("#detail-card").addEventListener("click", (event) => {
   if (event.target.closest("[data-zones-edit]")) loadZones(true);
   else if (event.target.closest("[data-zones-cancel]")) loadZones();
 });
@@ -470,7 +485,8 @@ function renderChart() {
     if (reduced.length === 1) return `<circle cx="${x(reduced[0][0])}" cy="${y(reduced[0][1])}" r="3" fill="#88a667" stroke="none"/>`;
     return `<polygon class="area" points="${x(reduced[0][0])},${height - bottom} ${coords} ${x(reduced.at(-1)[0])},${height - bottom}"/><polyline class="curve" points="${coords}"/>`;
   }).join("");
-  const xLabels = [minX, (minX + maxX) / 2, maxX].map((v) => `<text x="${x(v)}" y="${height - 8}" text-anchor="middle">${nf.format(v)} ${xUnit}</text>`).join("");
+  // First and last labels anchored inward so they stay inside the chart.
+  const xLabels = [[minX, "start"], [(minX + maxX) / 2, "middle"], [maxX, "end"]].map(([v, anchor]) => `<text x="${x(v)}" y="${height - 8}" text-anchor="${anchor}">${nf.format(v)} ${xUnit}</text>`).join("");
   $("#workout-chart").innerHTML = `<svg class="chart-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escape(units)}: from ${escape(tick(observedMin))} to ${escape(tick(observedMax))}. ${escape(basis)}"><title>${escape(units)} · ${valid.length} values available</title>${grids}${lines}${xLabels}</svg>`;
 }
 

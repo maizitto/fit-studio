@@ -41,7 +41,7 @@
     "Running": "Corsa", "Cycling": "Ciclismo", "Swimming": "Nuoto", "Walking": "Camminata", "Hiking": "Escursione", "Training": "Allenamento",
     "Transition": "Transizione", "Gym": "Palestra", "Other": "Altro", "Strength": "Forza",
     "Avg HR": "FC media", "Chart": "Grafico", "HR": "FC", "Pace": "Passo", "Speed": "Velocità", "Power": "Potenza",
-    "Data quality": "Qualità dei dati", "No issues reported.": "Nessun problema segnalato.", "Original file": "File originale",
+    "Data quality": "Qualità dei dati", "No issues reported.": "Nessun problema segnalato.", "Back to sessions": "Torna alle sessioni", "Original file": "File originale",
     "Remove from library": "Rimuovi dall'archivio", "Imported source": "Fonte importata",
     "1 km splits": "Parziali da 1 km", "Laps from source": "Giri dalla fonte", "Laps / sets from source": "Vasche / serie dalla fonte",
     "LAP": "GIRO", "SPLIT": "PARZIALE", "METRES": "METRI", "/KM": "/KM", "BPM": "BPM", "/100 M": "/100 M",
