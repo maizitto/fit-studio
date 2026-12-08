@@ -1,7 +1,8 @@
 """MCP server (stdio) over the local library.
 
-An assistant can read workouts, the goal and the plan, and *propose* changes.
-It cannot apply them: proposals wait for the owner's decision in the dashboard.
+An assistant can read workouts, the goal, the plan and the diary, *propose* changes
+and suggest answers to diary questions. It cannot apply them: both wait for the
+owner's decision in the dashboard.
 GPS coordinates and known identifiers are removed from workout data, as in the
 default export. This is a trusted local process: it opens the same library file
 as the dashboard, so only connect clients you trust with your training data.
@@ -16,7 +17,7 @@ from pathlib import Path
 from mcp.server.fastmcp import Context, FastMCP
 
 from .context import ContextError, TrainingContext
-from .diary import Diary
+from .diary import ANSWER_STATUSES, Diary
 from .exports import IDENTIFIERS, is_location
 from .importers import LAP_FIELDS, SWIM_FIELDS
 from .compare import compare
@@ -41,6 +42,10 @@ You cannot change the goal or plan. Use propose_change with the base_version you
 the athlete reviews it in FIT Studio and may approve all of it, only some changes, or reject it.
 Check get_proposal afterwards: decision_note is the athlete's answer to you, and "applied" says
 which changes were kept. Cite workout ids as evidence.
+When the athlete asks you to answer the diary, use answer_diary_question on open questions:
+base the answer on numbers from the tools, cite the workouts, and say in limits what the data
+cannot tell (causes such as sleep or stress, too few comparable sessions, gaps in the data).
+The athlete keeps or dismisses it and writes the conclusion. Do not repeat a dismissed answer.
 Missing values are null and mean unknown, never zero. This is not medical advice."""
 
 
@@ -207,9 +212,10 @@ def build_server(data_dir: Path | str | None = None, read_only: bool | None = No
 
     @tool
     def list_diary_questions(include_closed: bool = True) -> dict:
-        """The athlete's own diary: open questions, the workouts used as evidence and conclusions.
-        Read-only: the athlete writes the diary in FIT Studio."""
-        return {"questions": diary.questions(include_closed)}
+        """The athlete's own diary: questions, the workouts used as evidence, conclusions, and the
+        answers assistants suggested with their status (pending, kept, dismissed). The athlete
+        writes questions and conclusions in FIT Studio."""
+        return {"questions": diary.questions(include_closed, answers=ANSWER_STATUSES)}
 
     if not read_only:
         @tool
@@ -236,6 +242,27 @@ def build_server(data_dir: Path | str | None = None, read_only: bool | None = No
                 return {"error": error.code, "message": str(error)}
             return {**_proposal_brief(proposal),
                     "message": "Proposal saved. The athlete must approve it in FIT Studio before it applies."}
+
+        @tool
+        def answer_diary_question(question_id: str, answer: str, limits: str = "",
+                                  evidence_workout_ids: list[str] | None = None, request_key: str | None = None,
+                                  ctx: Context | None = None) -> dict:
+            """Suggest an answer to an open diary question. It waits for the athlete to keep or dismiss it;
+            the athlete's own conclusion is never changed.
+
+            answer: what the workouts show, with the numbers (up to 4000 characters).
+            limits: what the data cannot tell, e.g. causes, too few comparable sessions, data gaps.
+            evidence_workout_ids: the workouts the answer is based on.
+            request_key: optional id for safe retries. At most 3 answers per question wait at a time.
+            """
+            try:
+                saved = diary.propose_answer(question_id, {"answer": answer, "limits": limits,
+                                                           "evidence": evidence_workout_ids or []},
+                                             _author(ctx), request_key)
+            except ContextError as error:
+                return {"error": error.code, "message": str(error)}
+            return {"id": saved["id"], "question_id": saved["question_id"], "status": saved["status"],
+                    "message": "Answer saved. The athlete keeps or dismisses it in FIT Studio."}
 
     return server
 
@@ -340,7 +367,7 @@ def _describe(arguments: dict) -> str:
 def _author(ctx: Context | None) -> str:
     try:
         client = ctx.session.client_params.clientInfo.name  # type: ignore[union-attr]
-    except AttributeError:
+    except (AttributeError, ValueError):  # no client, or called outside a request
         client = None
     return f"assistant via MCP ({client})" if client else "assistant via MCP"
 

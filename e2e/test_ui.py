@@ -12,6 +12,7 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -158,6 +159,24 @@ class BrowserTests(unittest.TestCase):
         page.click("#nav-progress")
         expect(page.locator("#load-panel")).to_contain_text("Training load")
         expect(page.locator("#heatmap-panel")).to_be_visible()
+        # The routes map draws on its own; the base map is off, so nothing is requested from outside.
+        points = "".join(f'<trkpt lat="{45 + i * 0.0027:.5f}" lon="9"><time>2026-11-01T07:{i:02d}:00Z</time></trkpt>' for i in range(60))
+        gpx = f"<gpx><trk><type>running</type><trkseg>{points}</trkseg></trk></gpx>"
+        added = page.request.post(f"{self.url}api/import?filename=e2e-route.gpx", data=gpx, headers={"X-Fit-Studio": "1"}).json()["added"]
+        for workout_id in added:  # other tests expect the seven example workouts
+            remove = urllib.request.Request(f"{self.url}api/workouts/{workout_id}", method="DELETE", headers={"X-Fit-Studio": "1"})
+            self.addCleanup(urllib.request.urlopen, remove)
+        page.click("#nav-library")
+        page.click("#nav-progress")
+        outside = []
+        page.on("request", lambda request: request.url.startswith(self.url) or request.url.startswith("data:") or outside.append(request.url))
+        page.click("#heatmap-panel [data-map-sport='']")
+        expect(page.locator("#routes-map canvas")).to_be_visible()
+        expect(page.locator("#heatmap-panel [data-map-sport=''][aria-pressed=true]")).to_have_count(1)
+        page.click("#routes-map [data-map-zoom='1']")
+        page.click("#routes-map [data-map-fit]")
+        self.assertEqual(page.locator("#routes-map .map-tiles img").count(), 0)
+        self.assertEqual(outside, [])
         page.click("#load-panel [data-basis=hr]")
         expect(page.locator("#load-panel")).to_be_visible()
 

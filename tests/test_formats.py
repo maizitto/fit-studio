@@ -43,7 +43,28 @@ def tcx(sport="Running"):
 <Track>{points}</Track></Lap></Activity></Activities></TrainingCenterDatabase>""".encode()
 
 
+def without_hr(points):
+    """The gpx() track with heart rate removed from the given point indexes."""
+    rows = gpx().decode().split("<trkpt ")
+    for i in points:
+        rows[i + 1] = rows[i + 1].replace(f"<gpxtpx:hr>{140 + i % 5}</gpxtpx:hr>", "")
+    return "<trkpt ".join(rows).encode()
+
+
 class GpxTests(unittest.TestCase):
+    def test_heart_rate_gap_says_how_long_and_where(self):
+        # One point every 10 s: no heart rate on points 19-25 leaves 80 s from 3:00.
+        [workout] = parse_upload(without_hr(range(19, 26)), "gap.gpx")
+        messages = [w["message"] for w in workout["quality"]["warnings"] if w["code"] == "hr_gaps"]
+        self.assertEqual(messages, ["The heart rate series has 1 gap of 1 min 20 s without samples, at 3:00 from the start."])
+        self.assertEqual((workout["quality"]["hr_longest_gap_s"], workout["quality"]["hr_longest_gap_at_s"]), (80, 180))
+
+    def test_heart_rate_gaps_name_the_longest(self):
+        [workout] = parse_upload(without_hr([*range(5, 9), *range(30, 40)]), "gaps.gpx")
+        messages = [w["message"] for w in workout["quality"]["warnings"] if w["code"] == "hr_gaps"]
+        self.assertEqual(messages, ["The heart rate series has 2 gaps of more than 30 seconds without samples; "
+                                    "the longest is 1 min 50 s, at 4:50 from the start."])
+
     def test_track_becomes_workout(self):
         [workout] = parse_upload(gpx(), "morning.gpx")
         session = workout["session"]

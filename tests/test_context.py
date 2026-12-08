@@ -195,7 +195,7 @@ class McpStdio(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(tools, {"list_workouts", "get_workout", "get_training_context", "get_proposal", "propose_change",
                                      "get_plan_adherence", "get_weekly_summary", "get_splits", "get_records", "get_efficiency_trend",
                                      "get_training_load", "compare_workouts", "get_gear",
-                                     "get_comparable_workouts", "list_diary_questions"})
+                                     "get_comparable_workouts", "list_diary_questions", "answer_diary_question"})
 
             async def call(name, **arguments):
                 result = await session.call_tool(name, arguments)
@@ -238,6 +238,7 @@ class McpStdio(unittest.IsolatedAsyncioTestCase):
         tools = {tool.name for tool in await build_server(folder.name, read_only=True).list_tools()}
         self.assertIn("get_training_context", tools)
         self.assertNotIn("propose_change", tools)
+        self.assertNotIn("answer_diary_question", tools)
 
 
 if __name__ == "__main__":

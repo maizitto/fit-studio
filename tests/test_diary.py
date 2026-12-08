@@ -77,5 +77,108 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(client.get("/api/workouts/missing/comparable").status_code, 404)
 
 
+
+class DiaryAnswerTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = folder.name
+        self.store = LibraryStore(folder.name)
+        self.addCleanup(self.store.close)
+        self.store.add(demo_workouts())
+        self.diary = Diary(self.store)
+        self.run_id = next(w["id"] for w in self.store.summaries() if w["sport"] == "running")
+        self.question = self.diary.save(None, 0, {"title": "Is my easy pace improving?", "sport": "running"})
+
+    def propose(self, request_key=None, **fields):
+        return self.diary.propose_answer(self.question["id"], {"answer": "Pace 5:40 → 5:28 at 142 bpm.", **fields},
+                                         "assistant via MCP (test)", request_key)
+
+    def test_answer_waits_and_is_kept_without_touching_the_question(self):
+        answer = self.propose(limits="Only 3 comparable runs.", evidence=[self.run_id, self.run_id])
+        self.assertEqual((answer["status"], answer["evidence"], answer["question_version"]), ("pending", [self.run_id], 1))
+        self.assertEqual(self.diary.pending_answers(), 1)
+        kept = self.diary.decide_answer(answer["id"], keep=True)
+        self.assertEqual(kept["status"], "kept")
+        question = self.diary.question(self.question["id"])
+        self.assertEqual((question["version"], question["conclusion"], question["evidence"]), (1, "", []))
+        with self.assertRaises(ContextError) as again:
+            self.diary.decide_answer(answer["id"], keep=False)
+        self.assertEqual(again.exception.code, "already_decided")
+        self.assertEqual(self.diary.pending_answers(), 0)
+
+    def test_dismissed_answers_are_hidden_from_the_page_but_not_from_the_assistant(self):
+        first, second = self.propose(), self.propose(answer="Second try")
+        self.diary.decide_answer(first["id"], keep=False)
+        self.assertEqual([a["id"] for a in self.diary.questions()[0]["answers"]], [second["id"]])
+        everything = self.diary.questions(answers=("pending", "kept", "dismissed"))[0]["answers"]
+        self.assertEqual([a["status"] for a in everything], ["dismissed", "pending"])
+        self.assertEqual(self.diary.questions(answers=("kept",))[0]["answers"], [])
+
+    def test_limits_on_answers(self):
+        for code, call in [
+            ("invalid_answer", lambda: self.propose(answer="")),
+            ("invalid_evidence", lambda: self.propose(evidence=["missing"])),
+        ]:
+            with self.assertRaises(ContextError) as problem:
+                call()
+            self.assertEqual(problem.exception.code, code)
+        retry = self.propose(request_key="k1")
+        self.assertEqual(self.propose(request_key="k1")["id"], retry["id"])
+        self.propose(), self.propose()
+        with self.assertRaises(ContextError) as full:
+            self.propose()
+        self.assertEqual(full.exception.code, "too_many_answers")
+        self.diary.save(self.question["id"], 1, {"title": self.question["title"], "closed": True})
+        self.diary.decide_answer(retry["id"], keep=False)
+        with self.assertRaises(ContextError) as closed:
+            self.propose()
+        self.assertEqual(closed.exception.code, "question_closed")
+
+    def test_api_and_pack(self):
+        from fit_studio.context import TrainingContext
+        from fit_studio.pack import build_pack, to_markdown
+        from fit_studio.training import Training
+        kept, pending = self.propose(limits="Sleep is not recorded."), self.propose(answer="Still pending text")
+        app = create_app(self.store.data_dir)
+        self.addCleanup(app.state.store.close)
+        client = TestClient(app, base_url="http://127.0.0.1")
+        url = f"/api/diary/answers/{kept['id']}"
+        self.assertEqual(client.post(url, json={"decision": "keep"}).status_code, 403)
+        self.assertEqual(client.post(url, json={"decision": "maybe"}, headers={"X-Fit-Studio": "1"}).status_code, 400)
+        self.assertEqual(client.get("/api/context").json()["pending_diary_answers"], 2)
+        self.assertEqual(client.post(url, json={"decision": "keep"}, headers={"X-Fit-Studio": "1"}).json()["status"], "kept")
+        self.assertEqual(client.post("/api/diary/answers/missing", json={"decision": "keep"},
+                                     headers={"X-Fit-Studio": "1"}).status_code, 404)
+        answers = client.get("/api/diary").json()["questions"][0]["answers"]
+        self.assertEqual([a["status"] for a in answers], ["kept", "pending"])
+        context = TrainingContext(self.store)
+        markdown = to_markdown(build_pack(self.store, context, Training(self.store, context), self.diary), "en")
+        self.assertIn("Pace 5:40", markdown)
+        self.assertIn("Sleep is not recorded.", markdown)
+        self.assertNotIn(pending["answer"], markdown)
+
+    def test_assistant_answers_over_mcp(self):
+        import asyncio
+        import json
+        from fit_studio.mcp_server import build_server
+        server = build_server(self.folder)
+        self.addCleanup(server._fit_store.close)
+
+        async def call(name, args):
+            result = await server.call_tool(name, args)
+            content = result[0] if isinstance(result, tuple) else result
+            return json.loads(content[0].text)
+
+        saved = asyncio.run(call("answer_diary_question", {"question_id": self.question["id"], "answer": "Yes, by 12 s/km.",
+                                                           "limits": "Two runs only.", "evidence_workout_ids": [self.run_id]}))
+        self.assertEqual(saved["status"], "pending")
+        listed = asyncio.run(call("list_diary_questions", {}))
+        self.assertEqual(listed["questions"][0]["answers"][0]["limits"], "Two runs only.")
+        missing = asyncio.run(call("answer_diary_question", {"question_id": "nope", "answer": "x"}))
+        self.assertEqual(missing["error"], "not_found")
+        self.assertTrue(self.diary.questions()[0]["answers"][0]["author"].startswith("assistant via MCP"))
+
+
 if __name__ == "__main__":
     unittest.main()

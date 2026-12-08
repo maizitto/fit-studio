@@ -23,7 +23,8 @@ HEADINGS: dict[str, dict[str, Any]] = {
            "plan": "Plan (version {v})", "no_plan": "No plan.", "adherence": "Plan versus actual",
            "rule": "Matched by sport and local day; \"different\" means the duration is more than {pct}% off.",
            "weeks": "Weekly totals", "recent": "Recent sessions", "diary": "Diary questions", "no_diary": "No questions.",
-           "conclusion": "Conclusion", "open": "open", "closed": "closed",
+           "conclusion": "Conclusion", "answer": "Assistant's answer (kept)", "limits": "What the data cannot tell",
+           "open": "open", "closed": "closed",
            "cols_plan": ["Date", "Sport", "Planned", "Description", "Status", "Actual"],
            "cols_week": ["Week from", "Sessions", "Minutes", "Planned min", "km", "Longest", "Effort load"],
            "cols_recent": ["Date", "Sport", "Minutes", "km", "Avg HR", "Pace /km", "Ascent m", "Effort 1-10", "Note"],
@@ -41,7 +42,8 @@ HEADINGS: dict[str, dict[str, Any]] = {
            "plan": "Piano (versione {v})", "no_plan": "Nessun piano.", "adherence": "Piano e realtà",
            "rule": "Abbinati per sport e giorno locale; \"diverso\" significa durata lontana più del {pct}%.",
            "weeks": "Totali settimanali", "recent": "Sessioni recenti", "diary": "Domande del diario", "no_diary": "Nessuna domanda.",
-           "conclusion": "Conclusione", "open": "aperta", "closed": "chiusa",
+           "conclusion": "Conclusione", "answer": "Risposta dell'assistente (tenuta)", "limits": "Cosa i dati non dicono",
+           "open": "aperta", "closed": "chiusa",
            "cols_plan": ["Data", "Sport", "Previsto", "Descrizione", "Stato", "Fatto"],
            "cols_week": ["Settimana dal", "Sessioni", "Minuti", "Min previsti", "km", "Più lunga", "Carico fatica"],
            "cols_recent": ["Data", "Sport", "Minuti", "km", "FC media", "Passo /km", "Dislivello m", "Fatica 1-10", "Nota"],
@@ -93,7 +95,7 @@ def build_pack(store, context, training, diary, weeks: int = 8, today: date | No
             "load": load, "gear": gear,
             "goal": context.current("goal"), "plan": context.current("plan"), "adherence": adherence,
             "weekly": training.weekly(weeks, today=today), "recent_sessions": recent,
-            "diary": diary.questions(True), "note": "Summaries only: no samples, GPS or device identifiers."}
+            "diary": diary.questions(True, answers=("kept",)), "note": "Summaries only: no samples, GPS or device identifiers."}
 
 
 def _table(columns, rows):
@@ -171,6 +173,10 @@ def to_markdown(pack: dict, lang: str = "en") -> str:
                 out += ["", question["notes"]]
             if question.get("conclusion"):
                 out += ["", f"**{h['conclusion']}:** {question['conclusion']}"]
+            for answer in question.get("answers", []):
+                out += ["", f"**{h['answer']}:** {answer['answer']}"]
+                if answer.get("limits"):
+                    out += ["", f"_{h['limits']}:_ {answer['limits']}"]
     else:
         out += ["", h["no_diary"]]
     out += ["", f"_{h['note']}_", ""]

@@ -1,8 +1,8 @@
 """All routes of one area drawn on top of each other, from the cached route outlines.
 
 Areas group workouts whose start is within 25 km of each other, so a holiday run does not
-shrink your home routes to a dot. The browser draws the lines; no map service is contacted.
-Route data stays in the dashboard: it is never sent to assistants.
+shrink your home routes to a dot. The browser draws the lines. A base map is optional and off by
+default (routemap.js); route data stays in the dashboard and is never sent to assistants or to the map service.
 """
 from __future__ import annotations
 
@@ -41,4 +41,4 @@ def heatmap(store, sport: str | None = None, months: int | None = None, area: in
             "tracks": [{"id": row["id"], "sport": row["sport"], "date": local_day(row["ts"], zone).isoformat(),
                         "points": row["bests"]["track"]} for row in chosen],
             "rule": "Routes whose start is within 25 km of each other form one area; up to 2,000 most recent per area, "
-                    "200 points each. Drawn in your browser; no map service is contacted."}
+                    "200 points each. Drawn in your browser."}

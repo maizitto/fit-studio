@@ -9,7 +9,7 @@ const FLOW = [
   ["Inbox folder", "FIT Studio picks it up by itself, once, and keeps the original."],
   ["Library", "one file on this computer: workouts, how they felt, gear, goal, plan and every version, your diary."],
   ["Analysis", "best efforts, zones, cardiac drift, training load, measurement errors left out. Computed once, kept."],
-  ["Assistant", "reads summaries over MCP (no GPS, identifiers or original files) and can only propose a change."],
+  ["Assistant", "reads summaries over MCP (no GPS, identifiers or original files) and can only suggest: plan changes and diary answers."],
   ["You", "keep all of it, part of it or nothing, with a note the assistant can read with get_proposal."],
   ["Watch and calendar", "you download the approved plan as .fit workouts and .ics events; you put the next recorded workout in the inbox."],
 ];

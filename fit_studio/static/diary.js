@@ -89,11 +89,27 @@ $("#detail-card").addEventListener("click", async (event) => {
 
 // -- Diary page ----------------------------------------------------------------
 
-function evidenceItem(question, id) {
+function evidenceItem(question, id, cited = false) {
   const workout = workoutById(id);
+  if (!workout && cited) return `<li class="evidence-missing">Workout removed from the library</li>`;
   if (!workout) return `<li class="evidence-missing">Workout removed from the library <small>(removed from the evidence on the next save)</small></li>`;
   const session = workout.session || {};
   return `<li><button class="compare-open" data-open-evidence="${escape(id)}">${sportIcon(workout.sport)}<span><strong>${escape(formatDate(workout.ts, true))}</strong><small>${escape(distance(session.dist_m))} · ${escape(duration(session.dur_s))}${numeric(session.fc_avg) ? ` · ${integer.format(session.fc_avg)} bpm` : ""}</small></span></button>${question.closed ? "" : `<button class="remove-button" data-unlink="${escape(id)}">Remove</button>`}</li>`;
+}
+
+function answerItem(question, answer) {
+  const pending = answer.status === "pending";
+  const cited = answer.evidence.length
+    ? `<ul class="evidence-list">${answer.evidence.map((id) => evidenceItem({ ...question, closed: true }, id, true)).join("")}</ul>` : "";
+  const actions = pending
+    ? `<div class="proposal-actions"><button class="button button-dark" data-keep-answer="${escape(answer.id)}">Keep</button><button class="button" data-dismiss-answer="${escape(answer.id)}">Dismiss</button></div>`
+    : question.closed ? "" : `<div class="proposal-actions"><button class="link-button" data-copy-answer="${escape(answer.id)}">Copy into your conclusion</button></div>`;
+  return `<div class="answer-block${pending ? " pending" : ""}">
+    <p class="decided-line"><span class="status-pill ${pending ? "pending" : "approved"}">${pending ? "To review" : "Kept"}</span><span>${escape(answer.author)} · ${escape(when(answer.created_at))}</span></p>
+    <p class="answer-text" data-user>${escape(answer.answer)}</p>
+    ${answer.limits ? `<p class="answer-limits"><strong>What the data cannot tell</strong><span data-user>${escape(answer.limits)}</span></p>` : ""}
+    ${cited}${actions}
+  </div>`;
 }
 
 function questionCard(question) {
@@ -105,6 +121,7 @@ function questionCard(question) {
     <p class="decided-line">${escape(t("{sport}version {v} · updated {when}", { sport: question.sport ? `${sportName(question.sport)} · ` : "", v: question.version, when: when(question.updated_at) }))}</p>
     ${question.notes ? `<p class="question-notes" data-user>${escape(question.notes)}</p>` : ""}
     <h3>${escape(t("Evidence ({n})", { n: question.evidence.length }))}</h3>${evidence}
+    ${question.answers?.length ? `<h3>${escape(t("Assistant's answers ({n})", { n: question.answers.length }))}</h3>${question.answers.map((a) => answerItem(question, a)).join("")}` : ""}
     <label class="conclusion">Your conclusion<textarea name="conclusion" maxlength="4000" rows="3" ${question.closed ? "readonly" : ""} placeholder="What do these workouts tell you?">${escape(question.conclusion)}</textarea></label>
     <div class="proposal-actions">${question.closed
       ? `<button class="button" data-reopen>Reopen</button>`
@@ -137,7 +154,33 @@ $("#question-list").addEventListener("click", async (event) => {
   const evidence = event.target.closest("[data-open-evidence]");
   if (evidence) { showView("library"); openWorkout(evidence.dataset.openEvidence); return; }
   const question = diaryState.questions.find((q) => q.id === card.dataset.question);
-  const conclusion = card.querySelector("textarea[name=conclusion]").value;
+  const textarea = card.querySelector("textarea[name=conclusion]");
+  const decide = event.target.closest("[data-keep-answer], [data-dismiss-answer]");
+  if (decide) {
+    const keep = Boolean(decide.dataset.keepAnswer);
+    decide.disabled = true;
+    try {
+      await api(`/api/diary/answers/${encodeURIComponent(decide.dataset.keepAnswer || decide.dataset.dismissAnswer)}`, jsonOptions({ decision: keep ? "keep" : "dismiss" }));
+      toast(keep ? "Answer kept." : "Answer dismissed.");
+      const draft = textarea.value;
+      await fetchQuestions();
+      renderDiary();
+      const fresh = $(`[data-question="${CSS.escape(question.id)}"] textarea[name=conclusion]`);
+      if (fresh && !fresh.readOnly) fresh.value = draft;
+      window.refreshPendingBadge?.();
+    } catch (error) { toast(error.message, true); decide.disabled = false; }
+    return;
+  }
+  const copy = event.target.closest("[data-copy-answer]");
+  if (copy) {
+    const answer = question.answers.find((a) => a.id === copy.dataset.copyAnswer);
+    if (answer) {
+      textarea.value = textarea.value.trim() ? `${textarea.value.trim()}\n\n${answer.answer}` : answer.answer;
+      textarea.focus();
+    }
+    return;
+  }
+  const conclusion = textarea.value;
   let changes = null;
   const unlink = event.target.closest("[data-unlink]");
   if (unlink) changes = { evidence: question.evidence.filter((id) => id !== unlink.dataset.unlink), conclusion };

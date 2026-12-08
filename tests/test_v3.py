@@ -226,6 +226,7 @@ class BackupTests(unittest.TestCase):
         old.execute("DROP TABLE workout_bests")
         old.execute("DROP TABLE assistant_activity")
         old.execute("DROP TABLE settings")
+        old.execute("DROP TABLE diary_answers")
         old.execute("PRAGMA user_version=3")
         old.commit()
         old.execute("VACUUM")

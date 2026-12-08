@@ -108,6 +108,21 @@ def warning(code, message, level="warning"):
     return {"code": code, "message": message, "level": level}
 
 
+def span(seconds):
+    """A gap length for a warning: "45 s", "2 min 10 s", "75 min"."""
+    minutes, rest = divmod(round(seconds), 60)
+    if not minutes:
+        return f"{rest} s"
+    return f"{minutes} min {rest} s" if rest else f"{minutes} min"
+
+
+def clock(seconds):
+    """Elapsed time from the start as m:ss or h:mm:ss."""
+    hours, rest = divmod(int(seconds), 3600)
+    minutes, secs = divmod(rest, 60)
+    return f"{hours}:{minutes:02d}:{secs:02d}" if hours else f"{minutes}:{secs:02d}"
+
+
 def validate_matrix(fields, rows, label):
     if not isinstance(fields, list) or not all(isinstance(f, str) for f in fields):
         raise ImportProblem(f"Invalid {label} header.")
@@ -276,10 +291,17 @@ def from_messages(session, laps, records, lengths, filename, digest, source_form
     rows.sort(key=lambda row: row[0])
     out["samples"] = {"fields": list(SAMPLE_FIELDS), "rows": rows}
     hr_times = [r[0] for r in rows if r[1] is not None and r[1] > 0]
-    gaps = sum(b - a > 30 for a, b in zip(hr_times, hr_times[1:]))
-    out["quality"].update({"hr_sample_count": len(hr_times), "hr_gaps_over_30s": gaps})
-    if gaps:
-        warnings.append(warning("hr_gaps", f"The heart rate series has {gaps} gaps of more than 30 seconds without samples."))
+    holes = [(a, b - a) for a, b in zip(hr_times, hr_times[1:]) if b - a > 30]
+    out["quality"].update({"hr_sample_count": len(hr_times), "hr_gaps_over_30s": len(holes)})
+    if holes:
+        at, length = max(holes, key=lambda hole: hole[1])
+        out["quality"].update({"hr_longest_gap_s": round(length), "hr_longest_gap_at_s": round(at)})
+        if len(holes) == 1:
+            text = f"The heart rate series has 1 gap of {span(length)} without samples, at {clock(at)} from the start."
+        else:
+            text = (f"The heart rate series has {len(holes)} gaps of more than 30 seconds without samples; "
+                    f"the longest is {span(length)}, at {clock(at)} from the start.")
+        warnings.append(warning("hr_gaps", text))
     if not rows:
         warnings.append(warning("no_samples", "The file contains summaries only, with no time series to display.", "info"))
     distances = [finite(l.get("total_distance")) for l in laps]

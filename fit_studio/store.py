@@ -133,6 +133,24 @@ MIGRATIONS = [
                outcome   TEXT NOT NULL,
                seen_at   TEXT NOT NULL)""",
     ],
+    [
+        # Answers an assistant suggests for a diary question, with the workouts they cite and
+        # what the data cannot tell. The athlete keeps or dismisses each one; the question's
+        # own conclusion stays the athlete's.
+        """CREATE TABLE diary_answers (
+               id                TEXT PRIMARY KEY,
+               question_id       TEXT NOT NULL,
+               question_version  INTEGER NOT NULL CHECK (question_version > 0),
+               answer            TEXT NOT NULL,
+               limits            TEXT NOT NULL,
+               evidence          TEXT NOT NULL,
+               author            TEXT NOT NULL,
+               status            TEXT NOT NULL CHECK (status IN ('pending', 'kept', 'dismissed')),
+               request_key       TEXT UNIQUE,
+               created_at        TEXT NOT NULL,
+               decided_at        TEXT)""",
+        "CREATE INDEX diary_answers_by_question ON diary_answers(question_id, created_at)",
+    ],
 ]
 MAX_NOTE_CHARS = 1000
 ACTIVITY_ROWS = 1000
@@ -633,7 +651,8 @@ def _reference_schema(version: int) -> set:
 
 # JSON columns per table, checked row by row before a restore.
 _JSON_COLUMNS = {"workouts": ["summary", "body"], "context_revisions": ["content"],
-                 "proposals": ["content", "evidence"], "diary_questions": ["evidence"], "settings": ["value"],
+                 "proposals": ["content", "evidence"], "diary_questions": ["evidence"], "diary_answers": ["evidence"],
+                 "settings": ["value"],
                  "workout_bests": ["bests"]}
 
 

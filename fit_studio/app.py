@@ -5,6 +5,7 @@ import asyncio
 import json
 import mimetypes
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -69,6 +70,45 @@ def open_folder(folder: Path) -> dict:
     return {"opened": folder_text}
 
 
+class NoFolderDialog(Exception):
+    """This computer has no folder dialog FIT Studio can open (a container, or Linux without zenity or kdialog)."""
+
+
+def choose_folder(start: Path, prompt: str = "Folder to watch for new workouts") -> str | None:
+    """Ask for a folder with the operating system's own dialog, on this computer. None when cancelled.
+    The start folder and the prompt are passed as arguments or environment, never spliced into a script."""
+    if LISTEN_HOST != "127.0.0.1":
+        raise NoFolderDialog("Choosing a folder needs a desktop: type the path instead.")
+    start = start if start.is_dir() else Path.home()
+    env = None
+    if sys.platform == "darwin":
+        script = ["on run argv", "activate", "try",
+                  "return POSIX path of (choose folder with prompt (item 2 of argv) default location (POSIX file (item 1 of argv)))",
+                  "on error number -128", 'return ""', "end try", "end run"]
+        command = ["osascript", *[part for line in script for part in ("-e", line)], str(start), prompt]
+    elif os.name == "nt":
+        command = ["powershell", "-NoProfile", "-STA", "-Command",
+                   "Add-Type -AssemblyName System.Windows.Forms; [Console]::OutputEncoding = [Text.Encoding]::UTF8; "
+                   "$d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = $env:FIT_STUDIO_PROMPT; "
+                   "$d.SelectedPath = $env:FIT_STUDIO_START; if ($d.ShowDialog() -eq 'OK') { $d.SelectedPath }"]
+        env = {**os.environ, "FIT_STUDIO_PROMPT": prompt, "FIT_STUDIO_START": str(start)}
+    elif shutil.which("zenity"):
+        command = ["zenity", "--file-selection", "--directory", f"--title={prompt}", f"--filename={start}{os.sep}"]
+    elif shutil.which("kdialog"):
+        command = ["kdialog", "--getexistingdirectory", str(start), "--title", prompt]
+    else:
+        raise NoFolderDialog("No folder dialog is available on this computer: type the path instead.")
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", env=env,  # noqa: S603 - fixed program
+                                timeout=600, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    chosen = result.stdout.strip() if result.returncode == 0 else ""
+    if len(chosen) > 1:
+        chosen = chosen.rstrip("/\\") or chosen
+    return chosen or None
+
+
 def _quietly(function, *args):
     """Run a cache fill; a failure there must never fail an import or the startup."""
     try:
@@ -96,6 +136,7 @@ def create_app(data_dir: Path | str | None = None, watch: Path | str | None = No
     app.state.watcher = None
     app.state.watch_source = None
     app.state.watch_lock = threading.Lock()
+    app.state.dialog_lock = threading.Lock()
 
     def start_watching(folder: Path, source: str):
         if app.state.watcher:
@@ -139,7 +180,7 @@ def create_app(data_dir: Path | str | None = None, watch: Path | str | None = No
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["Cache-Control"] = "no-store"
         response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+            "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; "
             "connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
         return response
 
@@ -258,6 +299,23 @@ def create_app(data_dir: Path | str | None = None, watch: Path | str | None = No
             raise HTTPException(409, "No folder is being watched.")
         added = await run_in_threadpool(app.state.watcher.scan, 0)
         return {"added": added, **watch_info()}
+
+    @app.post("/api/watch/choose")
+    async def choose_watch_folder():
+        """Open the system's folder dialog on this computer and return the chosen path (null if cancelled).
+        Watching starts only when the page then saves it with PUT /api/watch."""
+        if app.state.watch_source == "command_line":
+            raise HTTPException(409, "The folder was chosen with --watch when FIT Studio started.")
+        if not app.state.dialog_lock.acquire(blocking=False):
+            raise HTTPException(409, "A folder dialog is already open.")
+        try:
+            start = app.state.watcher.folder if app.state.watcher else default_inbox(store)
+            folder = await run_in_threadpool(choose_folder, start)
+        except NoFolderDialog as error:
+            raise HTTPException(501, str(error)) from None
+        finally:
+            app.state.dialog_lock.release()
+        return {"folder": folder}
 
     @app.post("/api/watch/reveal")
     def reveal_folder():
@@ -406,7 +464,7 @@ def create_app(data_dir: Path | str | None = None, watch: Path | str | None = No
     @app.get("/api/settings")
     def get_settings():
         return {"max_hr": store.setting("max_hr"), "highest_recorded_hr": store.highest_heart_rate(MIN_MAX_HR, MAX_MAX_HR),
-                "zone_bounds_pct": ZONE_BOUNDS_PCT}
+                "zone_bounds_pct": ZONE_BOUNDS_PCT, "map_tiles": bool(store.setting("map_tiles", False))}
 
     @app.put("/api/settings")
     async def put_settings(request: Request):
@@ -416,6 +474,10 @@ def create_app(data_dir: Path | str | None = None, watch: Path | str | None = No
                 store.set_setting("max_hr", check_max_hr(body["max_hr"]))
             except ValueError as error:
                 raise HTTPException(422, str(error)) from None
+        if "map_tiles" in body:
+            if not isinstance(body["map_tiles"], bool):
+                raise HTTPException(400, "Send map_tiles as true or false.")
+            store.set_setting("map_tiles", body["map_tiles"] or None)  # default: off
         return get_settings()
 
     @app.get("/api/workouts/{workout_id}/source")
@@ -550,7 +612,7 @@ def create_app(data_dir: Path | str | None = None, watch: Path | str | None = No
 
     @app.get("/api/context")
     def get_context():
-        return context.snapshot()
+        return {**context.snapshot(), "pending_diary_answers": diary.pending_answers()}
 
     @app.get("/api/context/{target}/history")
     def context_history(target: str, limit: int = 20):
@@ -645,7 +707,8 @@ def create_app(data_dir: Path | str | None = None, watch: Path | str | None = No
     async def get_heatmap(sport: str | None = None, months: int | None = None, area: int = 0):
         if months is not None and not 1 <= months <= 120:
             raise HTTPException(400, "months must be between 1 and 120.")
-        return await run_in_threadpool(heatmap, store, sport or None, months, area)
+        result = await run_in_threadpool(heatmap, store, sport or None, months, area)
+        return {**result, "tiles": bool(store.setting("map_tiles", False))}
 
     # -- Backup and restore -------------------------------------------------------
 
@@ -718,6 +781,13 @@ def create_app(data_dir: Path | str | None = None, watch: Path | str | None = No
         if not isinstance(expected, int) or expected < 1:
             raise HTTPException(400, "Send expected_version from the question you edited.")
         return await run_in_threadpool(diary.save, question_id, expected, body)
+
+    @app.post("/api/diary/answers/{answer_id}")
+    async def decide_answer(answer_id: str, request: Request):
+        body = await json_body(request)
+        if body.get("decision") not in {"keep", "dismiss"}:
+            raise HTTPException(400, 'Send "decision": "keep" or "dismiss".')
+        return await run_in_threadpool(diary.decide_answer, answer_id, body["decision"] == "keep")
 
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     return app

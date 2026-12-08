@@ -32,9 +32,25 @@ function renderInbox() {
   $("#inbox-panel").innerHTML = `<div class="section-row"><h2 id="inbox-title">${escape(t("Watched folder"))}</h2>${w.enabled && !w.fixed ? `<button class="text-button" data-watch-off>${escape(t("Stop watching"))}</button>` : ""}</div>
     ${status}${counts}${errors}
     <p class="option-note">${escape(t("Put new workout files here (FIT, GPX, TCX, JSON, a Strava or Apple Health export ZIP, or an unzipped Apple Health export folder) and they are imported within seconds, also after a restart. Files are read where they are; nothing is moved or deleted. Files already read are remembered."))}</p>
-    <div class="inbox-actions">${w.enabled ? `<button class="button button-dark" data-watch-reveal>${icon("folder")}${escape(t("Open folder"))}</button><button class="button button-outline" data-watch-scan>${escape(t("Check now"))}</button>` : `<button class="button button-dark" data-watch-default>${escape(t("Watch the default folder"))}</button>`}</div>
-    ${w.fixed ? fixed : `<form class="inbox-form" id="inbox-form"><label>${escape(t("Another folder"))}<input id="inbox-path" placeholder="${escape(w.default_folder)}" value="${escape(w.saved_folder || "")}" spellcheck="false" autocomplete="off"></label><button class="button button-outline" type="submit">${escape(t("Watch this folder"))}</button>${w.saved_folder ? `<button class="text-button" type="button" data-watch-default>${escape(t("Back to the default folder"))}</button>` : ""}</form>
+    <div class="inbox-actions">${w.fixed ? "" : `<button class="button ${w.enabled ? "button-dark" : "button-outline"}" data-watch-choose>${icon("folder")}${escape(t("Choose folder"))}</button>`}${w.enabled ? `<button class="button button-outline" data-watch-reveal>${escape(t("Open folder"))}</button><button class="button button-outline" data-watch-scan>${escape(t("Check now"))}</button>` : `<button class="button button-dark" data-watch-default>${escape(t("Watch the default folder"))}</button>`}${w.enabled && w.saved_folder && !w.fixed ? `<button class="text-button" type="button" data-watch-default>${escape(t("Back to the default folder"))}</button>` : ""}</div>
+    ${w.fixed ? fixed : `<details class="inbox-path"${settingsState.typePath ? " open" : ""}><summary>${escape(t("Type a path instead"))}</summary><form class="inbox-form" id="inbox-form"><label>${escape(t("Another folder"))}<input id="inbox-path" placeholder="${escape(w.default_folder)}" value="${escape(w.saved_folder || "")}" spellcheck="false" autocomplete="off"></label><button class="button button-outline" type="submit">${escape(t("Watch this folder"))}</button></form></details>
     <p class="option-note">${escape(t("Default folder: {folder}", { folder: w.default_folder }))}</p>`}`;
+}
+
+// The dialog is the operating system's own, opened by FIT Studio on this computer: a web page cannot read a folder's full path.
+async function chooseWatchFolder(button) {
+  button.disabled = true;
+  try {
+    const { folder } = await (await api("/api/watch/choose", { method: "POST" })).json();
+    if (folder) await saveWatch({ enabled: true, folder });
+  } catch (error) {
+    toast(error.message, true);
+    settingsState.typePath = true;
+    renderInbox();
+    $("#inbox-path")?.focus();
+    return;
+  }
+  button.disabled = false;
 }
 
 async function saveWatch(body) {
@@ -49,6 +65,8 @@ async function saveWatch(body) {
 $("#inbox-panel").addEventListener("click", async (event) => {
   if (event.target.closest("[data-watch-off]")) saveWatch({ enabled: false });
   if (event.target.closest("[data-watch-default]")) saveWatch({ enabled: true, folder: null });
+  const choose = event.target.closest("[data-watch-choose]");
+  if (choose) chooseWatchFolder(choose);
   if (event.target.closest("[data-watch-reveal]")) {
     try { await api("/api/watch/reveal", { method: "POST" }); } catch (error) { toast(error.message, true); }
   }

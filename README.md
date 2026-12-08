@@ -6,7 +6,7 @@
 
 *Synthetic example data.*
 
-FIT Studio imports FIT, GPX, TCX and JSON workout files, a whole Strava export or an Apple Health export, into a local library, and picks up new files from an inbox folder by itself. It shows each session's data and splits, keeps your goal, your training plan and a training diary, and compares the plan with what you actually did. An AI assistant such as Claude Desktop connects over [MCP](https://modelcontextprotocol.io); a chat without MCP can get the same picture from a context pack you copy. It can read all of this, but it cannot edit it: it can only **propose** a change, with a reason and the workouts it is based on. You review the before/after, keep all of it or only some changes, leave a note the assistant can read, and approve or reject. Every accepted change is kept as a new version.
+FIT Studio imports FIT, GPX, TCX and JSON workout files, a whole Strava export or an Apple Health export, into a local library, and picks up new files from an inbox folder by itself. It shows each session's data and splits, keeps your goal, your training plan and a training diary, and compares the plan with what you actually did. An AI assistant such as Claude Desktop connects over [MCP](https://modelcontextprotocol.io); a chat without MCP can get the same picture from a context pack you copy. It can read all of this, but it cannot edit it: it can only **propose** a change to the goal or plan, with a reason and the workouts it is based on, or suggest an answer to a diary question. You review the before/after, keep all of it or only some changes, leave a note the assistant can read, and approve or reject. Every accepted change is kept as a new version.
 
 ## Try it
 
@@ -41,7 +41,7 @@ Double-click **`sandbox.command`** (macOS) or **`sandbox.bat`** (Windows), or ru
 ## What it does
 
 - **Library.** Import FIT, GPX, TCX, JSON or JSONL files, whole folders, the ZIP of a Strava bulk export or of an Apple Health export. The original files are stored byte for byte next to the parsed data. Re-importing the same file does nothing. Search covers your notes; filter by sport, dates, distance or rated sessions.
-- **Inbox folder.** FIT Studio watches `~/FIT Studio Inbox` while it runs (`Inbox` inside the library folder when you use `--data-dir`): drop a file, a ZIP or an unzipped Apple Health export there and it is imported within seconds, with a notice when it holds a new personal best. Files stay where they are and are read once, also across restarts. Choose another folder, or turn it off, in **Settings**.
+- **Inbox folder.** FIT Studio watches `~/FIT Studio Inbox` while it runs (`Inbox` inside the library folder when you use `--data-dir`): drop a file, a ZIP or an unzipped Apple Health export there and it is imported within seconds, with a notice when it holds a new personal best. Files stay where they are and are read once, also across restarts. In **Settings**, choose another folder with your system's folder dialog, or turn watching off.
 - **Apple Health.** The `export.zip` from the Health app (or its unzipped folder): every workout with heart rate, distance, power, pauses and the GPS route, read as a stream so a multi-gigabyte export works on a laptop.
 - **Workout detail.** Heart rate, pace or speed and power over time, laps, the route drawn from the GPS track (no map service is contacted) and data-quality notes. Gaps in the recording are left empty.
 - **Measurement errors left out.** Heart-rate spikes (a strap losing contact, a wrist sensor locking onto cadence) and GPS distance jumps are left out of zones, best efforts and drift, and the detail says how many. The stored data is not changed.
@@ -53,12 +53,12 @@ Double-click **`sandbox.command`** (macOS) or **`sandbox.bat`** (Windows), or ru
 - **Comparable sessions, side by side.** For each workout, earlier sessions of the same sport within ±15% of its distance, each with the reason it was chosen and the pace and heart-rate differences. Open any of them side by side: the time gap at every 100 m, like a watch's virtual partner, and the 1 km splits of both.
 - **Training load.** Fitness (42-day average), fatigue (7-day average) and form, from effort × minutes or from time in heart-rate zones. Weeks whose load jumps more than 30% above the previous four are marked.
 - **Shoes and bikes.** Add your gear with a replacement limit; new workouts of the chosen sport get it automatically and the distance adds up. Change it in any workout.
-- **Your routes.** Every GPS track you recorded, drawn on top of each other (more often run, darker line), grouped by area. Drawn in your browser from your own data: no map service.
+- **Your routes.** Every GPS track you recorded, drawn on top of each other (more often run, darker line), grouped by area, with drag and zoom. Drawn in your browser from your own data. A base map is optional and off by default: its tiles come from the OpenStreetMap tile servers, which then see your IP address and the map areas on screen, not your tracks.
 - **Goal and plan, versus what you did.** Each planned session is matched to a workout of the same sport on the same day: *done*, *different* (duration more than 25% off), *missed* or *upcoming*. Weekly totals show recorded against planned minutes. Put the plan in your calendar (`.ics`) or on your watch: each upcoming session as a `.fit` workout. Sessions can have steps (warm-up, `5 × (3 min @ 4:10–4:22/km + 2 min recovery)`, cool-down) with pace, heart-rate or power targets; the watch follows them step by step.
 - **Suggestions you control.** Approve all of a suggestion or only some changes, and leave a note. The assistant reads your note and what was kept.
 - **Every version kept.** Goal and plan keep their history. Bring back an earlier version with one click; it is saved as a new version.
 - **See what the assistant read.** The Plan page shows when an assistant last called FIT Studio and which tools it used, with their arguments but never the results.
-- **Diary.** Write down a question ("Is my heart rate lower at the same effort than in October?"), attach workouts as evidence, and close it with your own conclusion.
+- **Diary.** Write down a question ("Is my heart rate lower at the same effort than in October?"), attach workouts as evidence, and close it with your own conclusion. A connected assistant can suggest an answer with the numbers, the workouts it used and what the data cannot tell; you keep or dismiss it, and the conclusion stays yours to write.
 - **Export and backup.** Compact or detailed JSON/JSONL for any AI tool, with GPS and device identifiers excluded unless you include them. A **context pack** puts goal, plan versus actual, weekly totals, recent sessions and your diary in one Markdown text to paste into any AI chat. One-click backup of the whole library, and restore.
 - **English and Italian** interface (button at the bottom of the sidebar). Install it as an app from the browser's address bar (Chrome, Edge, Safari's *Add to Dock*); it still runs only on your computer.
 
@@ -104,18 +104,19 @@ With pipx the command is `fit-studio` and the arguments are `["--mcp"]`. OpenCod
 | `compare_workouts` | Two sessions aligned by distance: time gap every 100 m and splits |
 | `get_training_load` | Fitness, fatigue, form and weekly load, with weeks that rose sharply |
 | `get_gear` | Shoes and bikes with distance, sessions and replacement limit |
-| `list_diary_questions` | Your questions, evidence and conclusions |
+| `list_diary_questions` | Your questions, evidence, conclusions and the answers suggested so far |
 | `propose_change` | Suggests a new goal or plan, sessions with steps included; it waits for your approval |
+| `answer_diary_question` | Suggests an answer to an open diary question, with the workouts it cites and what the data cannot tell; you keep or dismiss it |
 | `get_proposal` | Your decision, your note, and which changes were kept |
 
-If you edit the plan while a suggestion is open, that suggestion becomes outdated: approving it can never overwrite a newer version. Suggestions expire after 72 hours. Use `--read-only` (or `FIT_STUDIO_MCP_READ_ONLY=1`) to remove `propose_change` entirely.
+If you edit the plan while a suggestion is open, that suggestion becomes outdated: approving it can never overwrite a newer version. Suggestions expire after 72 hours. Use `--read-only` (or `FIT_STUDIO_MCP_READ_ONLY=1`) to remove `propose_change` and `answer_diary_question` entirely.
 
 The approval step limits what the assistant can do **through FIT Studio's MCP tools**. It is not a sandbox. Any program running as your user can call the local dashboard or open the library file. That includes an assistant that can also run shell commands or edit files. Only give those broader permissions to assistants you trust.
 
 ## Your data
 
 - Everything stays in one SQLite file, `~/.fit-studio/library.sqlite3`, readable only by your user account: workouts and their original files, how they felt, gear, goal and plan with every version, suggestions and your decisions, the diary, which inbox files were already read, and what the assistant last called. Use `--data-dir` or `FIT_STUDIO_DATA` to put it somewhere else. Restoring a backup saves the current library first in `backups/` next to it.
-- The dashboard listens only on `127.0.0.1`. There is no account, no telemetry, and FIT Studio itself never calls an AI service: the assistant you connect does.
+- The dashboard listens only on `127.0.0.1`. There is no account, no telemetry, and FIT Studio itself never calls an AI service: the assistant you connect does. The only request to the internet is the optional base map on Progress, off by default.
 - Data you let an assistant read goes to that assistant's provider under their terms.
 - FIT Studio shows data; it is not medical advice.
 
@@ -132,7 +133,7 @@ Limits: 32 MB per file (8 GB for a ZIP archive or an Apple Health export, 2 GB f
 | `--no-inbox` | Do not watch any folder (`FIT_STUDIO_NO_INBOX=1`) |
 | `--mcp` | Run the MCP server on stdio instead of the dashboard |
 | `--mcp-http` | Run the MCP server over HTTP on `127.0.0.1:8767` (token required) instead of the dashboard |
-| `--read-only` | With `--mcp` or `--mcp-http`: no `propose_change` (`FIT_STUDIO_MCP_READ_ONLY=1`) |
+| `--read-only` | With `--mcp` or `--mcp-http`: no `propose_change` or `answer_diary_question` (`FIT_STUDIO_MCP_READ_ONLY=1`) |
 | `--sandbox` | Practice library with sample files and a guided tour (`~/FIT Studio Sandbox`, or `--data-dir`) |
 | `--reset` | With `--sandbox`: start the sandbox over |
 | `--version` | Print the version |
@@ -167,7 +168,7 @@ Splits are 1,000 m plus the final remainder, timed from cumulative distance and 
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
-191 tests, synthetic data only. They cover imports (FIT, GPX, TCX, ZIP, Apple Health), splits of any length, heart-rate zones, effort ratings, personal bests and efficiency, calendar and FIT workout files, persistence, backup and restore (including upgrading older backups), the approval rules, restoring versions, plan adherence, the context pack, the inbox folder, data cleaning, cardiac drift, training load, gear, comparisons, structured workouts read back from the `.fit` file, the diary, the sandbox and its example assistant, and real MCP clients over stdio and over HTTP (token in a header or in the URL, refused without it). CI runs them on Linux, macOS and Windows, and checks the three launchers and the pipx install.
+206 tests, synthetic data only. They cover imports (FIT, GPX, TCX, ZIP, Apple Health), splits of any length, heart-rate zones, effort ratings, personal bests and efficiency, calendar and FIT workout files, persistence, backup and restore (including upgrading older backups), the approval rules, restoring versions, plan adherence, the context pack, the inbox folder, data cleaning, cardiac drift, training load, gear, comparisons, structured workouts read back from the `.fit` file, the diary and suggested answers, the sandbox and its example assistant, and real MCP clients over stdio and over HTTP (token in a header or in the URL, refused without it). CI runs them on Linux, macOS and Windows, and checks the three launchers and the pipx install.
 
 15 browser tests drive the real page in headless Chromium (console errors, Content-Security-Policy violations, a 375 px phone screen, basic accessibility: names for every control, image alternatives, unique ids), and the code is checked with ruff and mypy:
 

@@ -109,53 +109,26 @@ function renderLoad(result) {
     <div class="table-wrap"><table class="change-table load-table"><thead><tr><th>${escape(t("Week from"))}</th><th>${escape(t("Load"))}</th><th>${escape(t("Avg of 4 weeks before"))}</th><th>${escape(t("Change"))}</th></tr></thead><tbody>${weekRows}</tbody></table></div>${note}`;
 }
 
-// -- All routes of one area (heatmap.py), drawn on a canvas ----------------------
-
-function drawRoutes(result) {
-  const canvas = $("#routes-canvas");
-  if (!canvas) return;
-  const ratio = window.devicePixelRatio || 1;
-  const width = canvas.clientWidth || 900, height = Math.round(width * .56);
-  canvas.width = width * ratio; canvas.height = height * ratio;
-  canvas.style.height = `${height}px`;
-  const ctx = canvas.getContext("2d");
-  ctx.scale(ratio, ratio);
-  const points = result.tracks.flatMap((track) => track.points);
-  if (!points.length) return;
-  let minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity;
-  for (const [lat, lon] of points) { minLat = Math.min(minLat, lat); maxLat = Math.max(maxLat, lat); minLon = Math.min(minLon, lon); maxLon = Math.max(maxLon, lon); }
-  const cos = Math.cos((minLat + maxLat) / 2 * Math.PI / 180);
-  const spanX = Math.max(1e-5, (maxLon - minLon) * cos), spanY = Math.max(1e-5, maxLat - minLat);
-  const pad = 16, scale = Math.min((width - 2 * pad) / spanX, (height - 2 * pad) / spanY);
-  const offsetX = (width - spanX * scale) / 2, offsetY = (height - spanY * scale) / 2;
-  const px = (lon) => offsetX + (lon - minLon) * cos * scale, py = (lat) => offsetY + (maxLat - lat) * scale;
-  ctx.lineWidth = 1.6; ctx.lineJoin = "round"; ctx.lineCap = "round";
-  ctx.strokeStyle = `rgba(255, 115, 0, ${Math.max(.12, Math.min(.6, 6 / result.tracks.length))})`;
-  for (const track of result.tracks) {
-    ctx.beginPath();
-    track.points.forEach(([lat, lon], i) => (i ? ctx.lineTo(px(lon), py(lat)) : ctx.moveTo(px(lon), py(lat))));
-    ctx.stroke();
-  }
-  // Scale bar: a round number of km close to a fifth of the width.
-  const kmPerPixel = 111.32 / scale;
-  const target = kmPerPixel * width / 5;
-  const nice = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50].reduce((best, v) => Math.abs(v - target) < Math.abs(best - target) ? v : best);
-  const length = nice / kmPerPixel;
-  ctx.strokeStyle = "#0a0a0a"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(pad, height - pad); ctx.lineTo(pad + length, height - pad); ctx.stroke();
-  ctx.fillStyle = "#0a0a0a"; ctx.font = "12px 'IBM Plex Mono', monospace"; ctx.fillText(`${nf.format(nice)} km`, pad, height - pad - 6);
-}
+// -- All routes of one area (heatmap.py), drawn by routemap.js ------------------
 
 function renderHeatmap(result) {
   progressState.map = result;
   const sports = [["running", "Running"], ["cycling", "Cycling"], ["walking", "Walking"], ["", "All sports"]];
-  const sportPick = `<select id="map-sport" aria-label="${escape(t("Sport"))}">${sports.map(([v, l]) => `<option value="${v}" ${v === progressState.mapSport ? "selected" : ""}>${escape(t(l))}</option>`).join("")}</select>`;
-  const areaPick = result.areas.length > 1 ? `<select id="map-area" aria-label="${escape(t("Area"))}">${result.areas.slice(0, 20).map((a) => `<option value="${a.index}" ${a.index === result.area ? "selected" : ""}>${escape(t(a.workouts === 1 ? "Area {i}: 1 route, last {date}" : "Area {i}: {n} routes, last {date}", { i: a.index + 1, n: a.workouts, date: shortDay(a.last) }))}</option>`).join("")}</select>` : "";
+  const sportPick = `<div class="range-switch" role="group" aria-label="${escape(t("Sport"))}">${sports.map(([v, l]) => `<button type="button" class="chip-button" data-map-sport="${v}" aria-pressed="${v === progressState.mapSport}">${escape(t(l))}</button>`).join("")}</div>`;
+  // Areas as chips: the most used first, each with its number of routes.
+  const areaPick = result.areas.length > 1 ? `<div class="area-chips" role="group" aria-label="${escape(t("Area"))}">${result.areas.slice(0, 20).map((a) => {
+    const full = t(a.workouts === 1 ? "Area {i}: 1 route, last {date}" : "Area {i}: {n} routes, last {date}", { i: a.index + 1, n: a.workouts, date: shortDay(a.last) });
+    return `<button type="button" class="chip-button" data-map-area="${a.index}" aria-pressed="${a.index === result.area}" title="${escape(full)}" aria-label="${escape(full)}">${escape(t("Area {i}", { i: a.index + 1 }))} <small>${integer.format(a.workouts)}</small></button>`;
+  }).join("")}</div>` : "";
   const body = result.tracks.length
-    ? `<canvas id="routes-canvas" class="routes-canvas" role="img" aria-label="${escape(t("{n} routes drawn on top of each other", { n: result.tracks.length }))}"></canvas>`
+    ? `<div id="routes-map" class="routes-map" role="img" aria-label="${escape(t("{n} routes drawn on top of each other", { n: result.tracks.length }))}"></div>`
     : `<p class="muted-line">${escape(t("No workouts with GPS in this period."))}</p>`;
-  $("#heatmap-panel").innerHTML = `<div class="section-row"><h2>${icon("map")}${escape(t("Your routes"))}</h2><div class="map-controls">${sportPick}${areaPick}</div></div>${body}
+  $("#heatmap-panel").innerHTML = `<div class="section-row"><h2>${icon("map")}${escape(t("Your routes"))}</h2>${sportPick}</div>${areaPick}${body}
+    ${result.tracks.length ? `<div class="map-footer"><label class="check-filter"><input type="checkbox" data-map-tiles ${result.tiles ? "checked" : ""}>${escape(t("Base map"))}</label>
+    <span class="option-note">${escape(t(result.tiles ? "Map tiles come from the OpenStreetMap servers: they see your IP address and the areas on screen, not your routes." : "Off: nothing is loaded from the internet."))}</span></div>` : ""}
     <p class="option-note">${escape(t(result.rule))}${escape(t(" Darker lines are routes you ran more often. Never sent to assistants."))}</p>`;
-  drawRoutes(result);
+  const root = $("#routes-map");
+  progressState.routeMap = root ? new window.RouteMap(root, result.tracks, Boolean(result.tiles)) : null;
 }
 
 async function loadHeatmap() {
@@ -205,15 +178,24 @@ $("#progress-view").addEventListener("click", (event) => {
   const open = event.target.closest("[data-open-record]");
   if (open) { showView("library"); openWorkout(open.dataset.openRecord); }
 });
-$("#progress-view").addEventListener("change", (event) => {
-  if (event.target.id === "map-sport") {
-    progressState.mapSport = event.target.value; progressState.mapArea = 0;
+$("#progress-view").addEventListener("click", (event) => {
+  const sport = event.target.closest("[data-map-sport]");
+  const area = event.target.closest("[data-map-area]");
+  if (!sport && !area) return;
+  if (sport) {
+    progressState.mapSport = sport.dataset.mapSport; progressState.mapArea = 0;
     localStorage.setItem("fit-studio-map-sport", progressState.mapSport);
-    loadHeatmap().catch((error) => toast(error.message, true));
-  }
-  if (event.target.id === "map-area") { progressState.mapArea = Number(event.target.value); loadHeatmap().catch((error) => toast(error.message, true)); }
+  } else progressState.mapArea = Number(area.dataset.mapArea);
+  loadHeatmap().catch((error) => toast(error.message, true));
 });
-window.addEventListener("resize", () => { if (state.view === "progress" && progressState.map?.tracks.length) drawRoutes(progressState.map); });
+window.addEventListener("resize", () => { if (state.view === "progress") progressState.routeMap?.resize(); });
+$("#progress-view").addEventListener("change", async (event) => {
+  if (!event.target.matches("[data-map-tiles]")) return;
+  try {
+    await api("/api/settings", jsonOptions({ map_tiles: event.target.checked }, "PUT"));
+    await loadHeatmap();
+  } catch (error) { toast(error.message, true); }
+});
 $("#progress-view").addEventListener("keydown", (event) => {
   const open = event.target.closest("[data-open-record]");
   if (open && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); showView("library"); openWorkout(open.dataset.openRecord); }

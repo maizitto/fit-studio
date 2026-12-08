@@ -35,6 +35,10 @@ async function refreshPendingBadge() {
     badge.textContent = context.pending_proposals;
     badge.hidden = context.pending_proposals === 0;
     badge.setAttribute("aria-label", t("Suggestions to review: {n}", { n: context.pending_proposals }));
+    const answers = $("#nav-diary-pending");
+    answers.textContent = context.pending_diary_answers;
+    answers.hidden = !context.pending_diary_answers;
+    answers.setAttribute("aria-label", t("Answers to review: {n}", { n: context.pending_diary_answers }));
   } catch (_) { /* The library view reports connection problems. */ }
 }
 
@@ -388,7 +392,7 @@ const TOOL_LABELS = {
   get_training_context: "Read goal and plan", get_plan_adherence: "Read plan versus actual", get_weekly_summary: "Read weekly totals",
   get_training_load: "Read the training load", compare_workouts: "Compared two workouts side by side", get_gear: "Read the gear",
   get_proposal: "Checked a suggestion", get_comparable_workouts: "Compared workouts", list_diary_questions: "Read the diary",
-  propose_change: "Proposed a change", get_records: "Read personal bests", get_efficiency_trend: "Read the efficiency trend",
+  propose_change: "Proposed a change", answer_diary_question: "Suggested a diary answer", get_records: "Read personal bests", get_efficiency_trend: "Read the efficiency trend",
 };
 
 async function loadActivity() {

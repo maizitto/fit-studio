@@ -14,7 +14,7 @@
     "Library": "Archivio", "Plan": "Piano", "Diary": "Diario", "Export": "Esporta", "Local": "Locale",
     "(01) Library": "(01) Archivio", "(02) Plan": "(02) Piano", "(03) Diary": "(03) Diario", "(04) Progress": "(04) Progressi", "(05) Export": "(05) Esporta",
     "Main navigation": "Navigazione principale", "FIT Studio, home": "FIT Studio, inizio",
-    "Local workout library": "Archivio allenamenti locale",
+    "Local library": "Archivio locale",
     "Suggestions to review: {n}": "Proposte da rivedere: {n}",
     "Saved locally": "Salvato in locale", "Your library is stored on this computer and kept between restarts.": "L'archivio resta su questo computer e si conserva tra un avvio e l'altro.",
     "Running locally": "In esecuzione in locale", "Switch language": "Cambia lingua", "by Matteo Masitto ↗": "di Matteo Masitto ↗",
@@ -152,8 +152,12 @@
     "New question": "Nuova domanda", "What do you want to find out?": "Cosa vuoi scoprire?",
     "e.g. Is my heart rate lower at the same easy pace than in October?": "es. La mia FC è più bassa allo stesso passo facile rispetto a ottobre?",
     "Any": "Qualsiasi", "Optional": "Facoltativo", "Add question": "Aggiungi domanda",
-    "Add workouts as evidence from the workout detail in the Library. Assistants can read the diary over MCP but cannot write it.":
-      "Aggiungi allenamenti come prove dal dettaglio nell'Archivio. Gli assistenti leggono il diario via MCP ma non possono scriverlo.",
+    "Add workouts as evidence from the workout detail in the Library. A connected assistant can suggest an answer with the workouts it is based on; you keep or dismiss it, and the conclusion is yours.":
+      "Aggiungi allenamenti come prove dal dettaglio nell'Archivio. Un assistente collegato può proporre una risposta con gli allenamenti su cui si basa; tu la tieni o la scarti, e la conclusione resta tua.",
+    "Assistant's answers ({n})": "Risposte dell'assistente ({n})", "To review": "Da rivedere", "Kept": "Tenuta",
+    "Dismiss": "Scarta", "What the data cannot tell": "Cosa i dati non dicono", "Copy into your conclusion": "Copia nella tua conclusione",
+    "Answer kept.": "Risposta tenuta.", "Answer dismissed.": "Risposta scartata.", "Answers to review: {n}": "Risposte da rivedere: {n}",
+    "Suggested a diary answer": "Ha proposto una risposta nel diario",
     "Comparable sessions": "Sessioni comparabili", "Looking for comparable sessions…": "Cerco sessioni comparabili…",
     "Same sport, earlier, distance within ±{pct}%.": "Stesso sport, precedenti, distanza entro ±{pct}%.",
     "No earlier session matches. Rule: {rule}": "Nessuna sessione precedente corrisponde. Regola: {rule}",
@@ -279,6 +283,10 @@
     "Put new workout files here (FIT, GPX, TCX, JSON, a Strava or Apple Health export ZIP, or an unzipped Apple Health export folder) and they are imported within seconds, also after a restart. Files are read where they are; nothing is moved or deleted. Files already read are remembered.":
       "Metti qui i nuovi file di allenamento (FIT, GPX, TCX, JSON, lo ZIP di un export di Strava o Apple Salute, oppure la cartella di un export di Apple Salute già estratto): vengono importati in pochi secondi, anche dopo un riavvio. I file vengono letti dove sono; niente viene spostato o cancellato. I file già letti vengono ricordati.",
     "Open folder": "Apri cartella", "Check now": "Controlla ora", "Watch the default folder": "Monitora la cartella predefinita",
+    "Type a path instead": "Oppure scrivi il percorso",
+    "A folder dialog is already open.": "C'è già una finestra di scelta cartella aperta.",
+    "Choosing a folder needs a desktop: type the path instead.": "Per scegliere una cartella serve un desktop: scrivi il percorso.",
+    "No folder dialog is available on this computer: type the path instead.": "Su questo computer non c'è una finestra di scelta cartella: scrivi il percorso.",
     "Another folder": "Un'altra cartella", "Watch this folder": "Monitora questa cartella", "Back to the default folder": "Torna alla cartella predefinita",
     "Chosen with --watch when FIT Studio started; restart without it to change the folder here.": "Scelta con --watch all'avvio di FIT Studio; riavvia senza per cambiarla da qui.",
     "Stopped watching the folder.": "Cartella non più monitorata.", "Watching the folder.": "Cartella monitorata.", "No new files.": "Nessun file nuovo.",
@@ -326,11 +334,15 @@
     "Load: minutes in each heart-rate zone x zone number (1-5); workouts without heart rate count 0. Fitness: 42-day weighted average of daily load; fatigue: 7-day; form: yesterday's fitness minus fatigue. A sharp rise is a week more than 30% above the average of the 4 weeks before. A description of training done, not a prediction.":
       "Carico: minuti in ogni zona cardio × numero della zona (1-5); gli allenamenti senza frequenza cardiaca contano 0. Forma fisica: media pesata del carico giornaliero su 42 giorni; fatica: su 7 giorni; forma del giorno: forma fisica di ieri meno fatica. Un aumento brusco è una settimana oltre il 30% sopra la media delle 4 precedenti. Descrive l'allenamento fatto, non è una previsione.",
     "Choose basis effort or hr and 1 to 24 months.": "Scegli la base effort o hr e da 1 a 24 mesi.",
-    "Your routes": "I tuoi percorsi", "Running": "Corsa", "Cycling": "Ciclismo", "Walking": "Camminata", "All sports": "Tutti gli sport", "Sport": "Sport", "Area": "Zona",
+    "Your routes": "I tuoi percorsi", "Running": "Corsa", "Cycling": "Ciclismo", "Walking": "Camminata", "All sports": "Tutti gli sport", "Sport": "Sport", "Area": "Area", "Area {i}": "Area {i}",
+    "Zoom in": "Ingrandisci", "Zoom out": "Riduci", "Show all routes": "Mostra tutti i percorsi", "Base map": "Mappa di sfondo",
+    "Map tiles come from the OpenStreetMap servers: they see your IP address and the areas on screen, not your routes.":
+      "Le tessere della mappa arrivano dai server di OpenStreetMap: vedono il tuo indirizzo IP e le aree sullo schermo, non i tuoi percorsi.",
+    "Off: nothing is loaded from the internet.": "Spenta: niente viene caricato da internet.",
     "No workouts with GPS in this period.": "Nessun allenamento con GPS in questo periodo.",
     " Darker lines are routes you ran more often. Never sent to assistants.": " Le linee più scure sono i percorsi fatti più spesso. Mai inviati agli assistenti.",
-    "Routes whose start is within 25 km of each other form one area; up to 2,000 most recent per area, 200 points each. Drawn in your browser; no map service is contacted.":
-      "I percorsi che partono entro 25 km l'uno dall'altro formano una zona; fino ai 2.000 più recenti per zona, 200 punti ciascuno. Disegnati nel tuo browser; nessun servizio di mappe viene contattato.",
+    "Routes whose start is within 25 km of each other form one area; up to 2,000 most recent per area, 200 points each. Drawn in your browser.":
+      "I percorsi che partono entro 25 km l'uno dall'altro formano un'area; fino ai 2.000 più recenti per area, 200 punti ciascuno. Disegnati nel tuo browser.",
     "until lap": "fino al giro", "warm-up": "riscaldamento", "recovery": "recupero", "rest": "pausa", "cool-down": "defaticamento", "Remove steps": "Togli i passi",
     "Read the training load": "Ha letto il carico di allenamento", "Compared two workouts side by side": "Ha confrontato due allenamenti", "Read the gear": "Ha letto l'attrezzatura",
     "The archive is larger than 8 GB.": "L'archivio supera 8 GB.", "Reading the archive {file}… large exports take a few minutes.": "Leggo l'archivio {file}… gli export grandi richiedono qualche minuto.",
@@ -356,7 +368,7 @@
     "{t} ahead": "{t} avanti", "{t} behind": "{t} indietro", "Time gap by distance: at the end this workout is {gap}.": "Distacco per distanza: alla fine questo allenamento è {gap}.",
     "{n} weeks rose more than 30% above the 4 weeks before.": "{n} settimane sono salite oltre il 30% rispetto alle 4 precedenti.",
     "Fitness {f}, fatigue {g}, form {h}.": "Forma fisica {f}, fatica {g}, forma del giorno {h}.",
-    "Area {i}: 1 route, last {date}": "Zona {i}: 1 percorso, ultimo {date}", "Area {i}: {n} routes, last {date}": "Zona {i}: {n} percorsi, ultimo {date}",
+    "Area {i}: 1 route, last {date}": "Area {i}: 1 percorso, ultimo {date}", "Area {i}: {n} routes, last {date}": "Area {i}: {n} percorsi, ultimo {date}",
     "{n} routes drawn on top of each other": "{n} percorsi sovrapposti", "Steps for the watch: {steps}": "Passi per l'orologio: {steps}",
   });
 
@@ -468,7 +480,7 @@
     "Inbox folder": "Cartella inbox", "FIT Studio picks it up by itself, once, and keeps the original.": "FIT Studio lo prende da solo, una volta sola, e conserva l'originale.",
     "one file on this computer: workouts, how they felt, gear, goal, plan and every version, your diary.": "un solo file su questo computer: allenamenti, sensazioni, attrezzatura, obiettivo, piano con ogni versione, diario.",
     "Analysis": "Analisi", "best efforts, zones, cardiac drift, training load, measurement errors left out. Computed once, kept.": "migliori tratti, zone, deriva cardiaca, carico, errori di misura esclusi. Calcolati una volta e conservati.",
-    "Assistant": "Assistente", "reads summaries over MCP (no GPS, identifiers or original files) and can only propose a change.": "legge i riepiloghi via MCP (senza GPS, identificativi né file originali) e può solo proporre una modifica.",
+    "Assistant": "Assistente", "reads summaries over MCP (no GPS, identifiers or original files) and can only suggest: plan changes and diary answers.": "legge i riepiloghi via MCP (senza GPS, identificativi né file originali) e può solo proporre: modifiche al piano e risposte nel diario.",
     "You": "Tu", "keep all of it, part of it or nothing, with a note the assistant can read with get_proposal.": "tieni tutto, una parte o niente, con una nota che l'assistente può leggere con get_proposal.",
     "Watch and calendar": "Orologio e calendario", "you download the approved plan as .fit workouts and .ics events; you put the next recorded workout in the inbox.": "scarichi il piano approvato come allenamenti .fit ed eventi .ics; il prossimo allenamento registrato lo metti tu nell'inbox.",
     "Everything stays in one SQLite file. An assistant keeps nothing between chats: get_training_context gives it goal, plan and pending suggestions each time.":
@@ -537,7 +549,10 @@
     [/^Invalid negative value: (.+)\.$/, (m) => `Valore negativo non valido: ${m[1]}.`],
     [/^The library is limited to ([\d,]+) workouts\.$/, (m) => `L'archivio è limitato a ${m[1].replace(/,/g, ".")} allenamenti.`],
     [/^The backup has more than ([\d,]+) workouts\.$/, (m) => `Il backup ha più di ${m[1].replace(/,/g, ".")} allenamenti.`],
-    [/^The heart rate series has (\d+) gaps of more than 30 seconds without samples\.$/, (m) => `La serie della frequenza cardiaca ha ${m[1]} vuoti di oltre 30 secondi senza campioni.`],
+    [/^The heart rate series has 1 gap of ([\d a-z]+) without samples, at ([\d:]+) from the start\.$/, (m) => `La serie della frequenza cardiaca ha 1 vuoto di ${m[1]} senza campioni, a ${m[2]} dall'inizio.`],
+    [/^The heart rate series has (\d+) gaps of more than 30 seconds without samples; the longest is ([\d a-z]+), at ([\d:]+) from the start\.$/, (m) => `La serie della frequenza cardiaca ha ${m[1]} vuoti di oltre 30 secondi senza campioni; il più lungo è di ${m[2]}, a ${m[3]} dall'inizio.`],
+    // Text stored by earlier imports.
+    [/^The heart rate series has (\d+) gaps of more than 30 seconds without samples\.$/, (m) => `La serie della frequenza cardiaca ha ${m[1]} ${m[1] === "1" ? "vuoto" : "vuoti"} di oltre 30 secondi senza campioni.`],
     [/^Example of partial heart rate coverage: (\d+)% of active time\.$/, (m) => `Esempio di copertura parziale della frequenza cardiaca: ${m[1]}% del tempo attivo.`],
     [/^Cannot read the (folder|file): (.*)$/s, (m) => `Impossibile leggere ${m[1] === "folder" ? "la cartella" : "il file"}: ${m[2]}`],
     [/^([\d,]+) files found; only the newest ([\d,]+) are watched\.$/, (m) => `${m[1].replace(/,/g, ".")} file trovati; vengono controllati solo i ${m[2].replace(/,/g, ".")} più recenti.`],
