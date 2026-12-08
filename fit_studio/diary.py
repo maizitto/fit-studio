@@ -152,6 +152,7 @@ class Diary:
     def comparable(self, workout_id: str) -> dict:
         """Earlier sessions of the same sport and similar distance, each with its reason."""
         summaries = self.store.summaries()
+        excluded = self.store.excluded_duplicates()
         subject = next((s for s in summaries if s["id"] == workout_id), None)
         if subject is None:
             raise ContextError("not_found", "Workout not found.", 404)
@@ -165,7 +166,7 @@ class Diary:
         for other in summaries:
             session = other.get("session") or {}
             other_distance = session.get("dist_m")
-            if (other["id"] == workout_id or other.get("sport") != subject.get("sport")
+            if (other["id"] == workout_id or other["id"] in excluded or other.get("sport") != subject.get("sport")
                     or other["ts"] >= subject["ts"] or not other_distance
                     or abs(other_distance / distance - 1) > DISTANCE_TOLERANCE):
                 continue

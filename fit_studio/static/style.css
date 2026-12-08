@@ -762,3 +762,7 @@ select:disabled { cursor: default; color: var(--faint); }
 /* Possible duplicates */
 .duplicate-tag { margin-left: 6px; padding: 1px 7px; border: 1px dashed var(--muted); border-radius: 999px; font-family: var(--mono); font-size: 10px; font-weight: 400; color: var(--muted); }
 .duplicate-actions { display: flex; gap: 14px; margin-top: 6px; }
+.reps-compare { flex-basis: 100%; margin-top: 4px; }
+.reps-compare summary { cursor: pointer; font-family: var(--mono); font-size: 11px; color: var(--ink); }
+.reps-compare .lap-table { font-size: 13px; }
+.duplicate-tag.not-counted { border-style: solid; color: var(--ink); }

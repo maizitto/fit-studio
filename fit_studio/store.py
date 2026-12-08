@@ -151,6 +151,15 @@ MIGRATIONS = [
                decided_at        TEXT)""",
         "CREATE INDEX diary_answers_by_question ON diary_answers(question_id, created_at)",
     ],
+    [
+        # Daily recovery values from an Apple Health export (applehealth._Daily): no sources kept.
+        """CREATE TABLE daily_health (
+               day          TEXT PRIMARY KEY,
+               sleep_min    REAL CHECK (sleep_min IS NULL OR sleep_min BETWEEN 0 AND 1440),
+               resting_hr   REAL CHECK (resting_hr IS NULL OR resting_hr BETWEEN 20 AND 250),
+               hrv_sdnn_ms  REAL CHECK (hrv_sdnn_ms IS NULL OR hrv_sdnn_ms BETWEEN 1 AND 500),
+               updated_at   TEXT NOT NULL)""",
+    ],
 ]
 MAX_NOTE_CHARS = 1000
 ACTIVITY_ROWS = 1000
@@ -315,6 +324,37 @@ class LibraryStore:
                                ON CONFLICT(path) DO UPDATE SET size=excluded.size, mtime_ns=excluded.mtime_ns,
                                outcome=excluded.outcome, seen_at=excluded.seen_at""", (path, size, mtime_ns, outcome[:300], now()))
 
+    # -- Daily recovery values ----------------------------------------------------
+
+    def save_daily_health(self, days: list[dict]) -> int:
+        """Store days from an export. A day's values are replaced by the newer export's; values
+        outside plausible ranges are left empty. Returns the number of days stored."""
+        limits = {"sleep_min": (0, 1440), "resting_hr": (20, 250), "hrv_sdnn_ms": (1, 500)}
+        rows = []
+        for day in days:
+            values = [day.get(key) if isinstance(day.get(key), (int, float)) and low <= day[key] <= high else None
+                      for key, (low, high) in limits.items()]
+            if isinstance(day.get("day"), str) and len(day["day"]) == 10 and any(v is not None for v in values):
+                rows.append((day["day"], *values, now()))
+        with self.lock, self.transaction():
+            self.db.executemany("""INSERT INTO daily_health(day, sleep_min, resting_hr, hrv_sdnn_ms, updated_at) VALUES (?,?,?,?,?)
+                                   ON CONFLICT(day) DO UPDATE SET sleep_min=excluded.sleep_min, resting_hr=excluded.resting_hr,
+                                   hrv_sdnn_ms=excluded.hrv_sdnn_ms, updated_at=excluded.updated_at""", rows)
+        return len(rows)
+
+    def daily_health(self, since: date | None = None, until: date | None = None) -> list[dict]:
+        where, params = [], []
+        if since is not None:
+            where.append("day >= ?")
+            params.append(since.isoformat())
+        if until is not None:
+            where.append("day <= ?")
+            params.append(until.isoformat())
+        with self.lock:
+            rows = self.db.execute("SELECT day, sleep_min, resting_hr, hrv_sdnn_ms FROM daily_health"
+                                   + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY day", params).fetchall()
+        return [{"day": r[0], "sleep_min": r[1], "resting_hr": r[2], "hrv_sdnn_ms": r[3]} for r in rows]
+
     def forget_watched(self):
         with self.lock, self.transaction():
             self.db.execute("DELETE FROM watched_files")
@@ -323,13 +363,15 @@ class LibraryStore:
 
     def gear_list(self) -> list[dict]:
         with self.lock, self.reading():
-            rows = self.db.execute("""SELECT g.*, count(wg.workout_id) AS sessions,
+            rows = self.db.execute("""SELECT g.*, count(w.id) AS sessions,
                                         coalesce(sum(json_extract(w.summary, '$.session.dist_m')), 0) AS dist_m,
                                         coalesce(sum(coalesce(json_extract(w.summary, '$.session.dur_s'),
                                                               json_extract(w.summary, '$.session.elapsed_s'))), 0) AS dur_s,
                                         max(w.ts) AS last_used, min(w.ts) AS first_used
                                       FROM gear g LEFT JOIN workout_gear wg ON wg.gear_id = g.id
-                                      LEFT JOIN workouts w ON w.id = wg.workout_id
+                                      LEFT JOIN workouts w ON w.id = wg.workout_id AND w.id NOT IN
+                                        (SELECT j.key FROM settings s, json_each(s.value) j
+                                         WHERE s.key = 'excluded_duplicates' AND json_valid(s.value) AND json_type(s.value) = 'object')
                                       GROUP BY g.id ORDER BY g.retired, g.created_at""").fetchall()
         result = []
         for row in rows:
@@ -491,13 +533,24 @@ class LibraryStore:
             if row[0]:
                 self.db.execute("""DELETE FROM sources WHERE sha256=? AND NOT EXISTS
                                    (SELECT 1 FROM workouts WHERE source_sha256=?)""", (row[0], row[0]))
+            # A workout left out as the duplicate of this one counts again: it is now the only recording.
+            excluded = self.excluded_duplicates()
+            kept = {k: v for k, v in excluded.items() if workout_id not in (k, v)}
+            if kept != excluded:
+                self.db.execute("UPDATE settings SET value=?, updated_at=? WHERE key='excluded_duplicates'", (_dumps(kept), now()))
         return True
 
     # -- Reads ---------------------------------------------------------------
 
-    def summaries(self, since: date | None = None, until: date | None = None) -> list[dict]:
+    def excluded_duplicates(self) -> dict[str, str]:
+        """Workouts the athlete marked as a second recording of another one: id → the one kept."""
+        value = self.setting("excluded_duplicates", {})
+        return {k: v for k, v in value.items() if isinstance(k, str) and isinstance(v, str)} if isinstance(value, dict) else {}
+
+    def summaries(self, since: date | None = None, until: date | None = None, counted_only: bool = False) -> list[dict]:
         """Workout summaries, newest first. since/until (inclusive local days) narrow the query with
-        a day of margin on both sides for time zones; callers still filter by their exact local day."""
+        a day of margin on both sides for time zones; callers still filter by their exact local day.
+        counted_only leaves out the workouts marked as duplicates (for totals, load and trends)."""
         where, params = [], []
         if since is not None:
             where.append("w.ts >= ?")
@@ -510,9 +563,12 @@ class LibraryStore:
                + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY w.ts DESC, w.id")
         with self.lock:
             rows = self.db.execute(sql, params).fetchall()
+        excluded = self.excluded_duplicates() if counted_only else {}
         result = []
         for row in rows:
             item = json.loads(row[0])
+            if item["id"] in excluded:
+                continue
             if row[1] is not None or row[2]:
                 item["feel"] = {"rpe": row[1], "note": row[2]}
             if row[3]:

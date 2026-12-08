@@ -323,6 +323,8 @@ def workout_records(store, workout_id: str) -> list[dict]:
     mine = next((row for row in rows if row["id"] == workout_id), None)
     if mine is None:
         return []
+    excluded = store.excluded_duplicates()  # a second recording does not compete with the first
+    rows = [row for row in rows if row["id"] == workout_id or row["id"] not in excluded]
     result = []
     for kind, key, value, lower in _efforts(mine["bests"]):
         others = [row for row in rows if row["id"] != workout_id and key in (row["bests"].get(kind) or {})]
@@ -341,7 +343,8 @@ def new_records(store, workout_ids: list[str]) -> list[dict]:
     """Personal bests set by these (just imported) workouts: better than every other workout."""
     if not workout_ids:
         return []
-    rows = cached(store)
+    excluded = store.excluded_duplicates()
+    rows = [row for row in cached(store) if row["id"] not in excluded]
     chosen = set(workout_ids)
     result = []
     for row in rows:
@@ -361,7 +364,8 @@ def records(store, months: int | None = None, today: date | None = None, zone=No
     if months:
         today = today or datetime.now(zone).date()
         since = today - timedelta(days=round(months * 30.44))
-    rows = [row for row in cached(store) if since is None or local_day(row["ts"], zone) >= since]
+    excluded = store.excluded_duplicates()
+    rows = [row for row in cached(store) if row["id"] not in excluded and (since is None or local_day(row["ts"], zone) >= since)]
     running = []
     for meters, label in RUN_DISTANCES:
         efforts = sorted(((row["bests"]["run"][str(meters)], row) for row in rows
@@ -390,7 +394,7 @@ def efficiency(store, months: int = 12, today: date | None = None, zone=None) ->
     max_hr = store.setting("max_hr")
     limit = round(max_hr * EF_EASY_SHARE) if max_hr else None
     points = []
-    for item in store.summaries(since, today):
+    for item in store.summaries(since, today, counted_only=True):
         if item.get("sport") not in RUNNING:
             continue
         day = local_day(item["ts"], zone)

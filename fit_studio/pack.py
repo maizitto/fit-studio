@@ -10,6 +10,7 @@ from typing import Any
 
 from .context import steps_text
 from .load import training_load
+from .recovery import recovery
 from .training import local_day
 
 MAX_WEEKS = 26
@@ -30,9 +31,14 @@ HEADINGS: dict[str, dict[str, Any]] = {
            "cols_recent": ["Date", "Sport", "Minutes", "km", "Avg HR", "Pace /km", "Ascent m", "Effort 1-10", "Note"],
            "status": {"done": "done", "different": "different", "missed": "missed", "upcoming": "upcoming"},
            "unplanned": "Workouts not in the plan", "sports": {},
+           "reps": "reps {done}/{planned}", "reps_target": "reps {done}/{planned}, {on}/{targets} on target by lap average",
            "load": "Training load",
            "load_line": "Fitness {fitness}, fatigue {fatigue}, form {form} (basis: {basis}; {with_load} of {workouts} workouts have a load).",
            "cols_load": ["Week from", "Load", "Avg of 4 weeks before", "Change %", "Sharp rise"], "yes": "yes",
+           "recovery": "Sleep and recovery (Apple Health)",
+           "recovery_line": ("Last 7 days against the 28 before: sleep {s7} vs {s28} h, resting HR {r7} vs {r28} bpm, "
+                             "HRV (SDNN) {h7} vs {h28} ms. Latest day with values: {latest}."),
+           "cols_recovery": ["Week from", "Days with data", "Sleep h", "Resting HR", "HRV SDNN ms"],
            "gear": "Gear", "cols_gear": ["Name", "Kind", "km", "Limit km", "Used %", "Last used"],
            "note": "Summaries only: no samples, GPS or device identifiers."},
     "it": {"title": "Il mio contesto di allenamento (FIT Studio)", "generated": "Generato", "intro":
@@ -49,15 +55,28 @@ HEADINGS: dict[str, dict[str, Any]] = {
            "cols_recent": ["Data", "Sport", "Minuti", "km", "FC media", "Passo /km", "Dislivello m", "Fatica 1-10", "Nota"],
            "status": {"done": "fatto", "different": "diverso", "missed": "saltato", "upcoming": "in programma"},
            "unplanned": "Allenamenti fuori piano",
+           "reps": "ripetute {done}/{planned}", "reps_target": "ripetute {done}/{planned}, {on}/{targets} nel target per media del giro",
            "load": "Carico di allenamento",
            "load_line": ("Forma fisica {fitness}, fatica {fatigue}, forma del giorno {form} "
                          "(base: {basis}; {with_load} allenamenti su {workouts} hanno un carico)."),
            "cols_load": ["Settimana dal", "Carico", "Media 4 settimane prima", "Variazione %", "Aumento brusco"], "yes": "sì",
+           "recovery": "Sonno e recupero (Apple Salute)",
+           "recovery_line": ("Ultimi 7 giorni rispetto ai 28 precedenti: sonno {s7} contro {s28} h, "
+                             "FC a riposo {r7} contro {r28} bpm, HRV (SDNN) {h7} contro {h28} ms. Ultimo giorno con valori: {latest}."),
+           "cols_recovery": ["Settimana dal", "Giorni con dati", "Sonno h", "FC a riposo", "HRV SDNN ms"],
            "gear": "Attrezzatura", "cols_gear": ["Nome", "Tipo", "km", "Limite km", "Usato %", "Ultimo uso"],
            "sports": {"running": "corsa", "cycling": "ciclismo", "swimming": "nuoto", "walking": "camminata",
                       "hiking": "escursione", "strength": "forza", "other": "altro", "unknown": "sconosciuto"},
            "note": "Solo riepiloghi: niente campioni, GPS o identificativi dei dispositivi."},
 }
+
+
+def _reps_line(compared: dict | None, h: dict) -> str | None:
+    if not compared or compared.get("reason"):
+        return None
+    values = {"done": min(compared["recorded_reps"], compared["planned_reps"]), "planned": compared["planned_reps"],
+              "on": compared["on_target"], "targets": compared["with_target"]}
+    return h["reps_target" if compared["with_target"] else "reps"].format(**values)
 
 
 def _number(value, digits=0):
@@ -71,7 +90,7 @@ def build_pack(store, context, training, diary, weeks: int = 8, today: date | No
     today = today or datetime.now(training.zone).date()
     since = today - timedelta(days=7 * weeks)
     recent = []
-    for item in store.summaries(since, today):
+    for item in store.summaries(since, today, counted_only=True):
         day = local_day(item["ts"], training.zone)
         if day < since or day > today:
             continue
@@ -91,7 +110,9 @@ def build_pack(store, context, training, diary, weeks: int = 8, today: date | No
     load = training_load(store, 3, basis, today=today, zone=training.zone)
     load = {"basis": basis, "current": load["current"], "coverage": load["coverage"], "weeks": load["weeks"][-6:]}
     gear = [g for g in store.gear_list() if not g["retired"]]
-    return {"generated_at": datetime.now().astimezone().isoformat(timespec="minutes"), "weeks": weeks,
+    rest = recovery(store, 42, today=today)
+    return {"recovery": {k: rest[k] for k in ("weeks", "last_7_days", "previous_28_days", "latest_day")} if rest["latest_day"] else None,
+            "generated_at": datetime.now().astimezone().isoformat(timespec="minutes"), "weeks": weeks,
             "load": load, "gear": gear,
             "goal": context.current("goal"), "plan": context.current("plan"), "adherence": adherence,
             "weekly": training.weekly(weeks, today=today), "recent_sessions": recent,
@@ -134,7 +155,8 @@ def to_markdown(pack: dict, lang: str = "en") -> str:
             actual = None
             if workout:
                 actual = " · ".join(filter(None, [f"{_number(workout.get('minutes'))} min" if workout.get("minutes") is not None else None,
-                                                  f"{round(workout['dist_m'] / 1000, 1)} km" if workout.get("dist_m") else None]))
+                                                  f"{round(workout['dist_m'] / 1000, 1)} km" if workout.get("dist_m") else None,
+                                                  _reps_line(entry.get("reps"), h)]))
             described = " — ".join(filter(None, [planned.get("description"), steps_text(planned.get("steps") or [])]))
             rows.append([planned["date"], sport(planned["sport"]), f"{planned['minutes']} min", described,
                          h["status"].get(entry["status"], entry["status"]), actual])
@@ -160,6 +182,16 @@ def to_markdown(pack: dict, lang: str = "en") -> str:
                 form=current["form"], basis=load["basis"], **load["coverage"]), "",
                 _table(h["cols_load"], [[w["week_start"], w["load"], w["previous_4_weeks_avg"], w["change_pct"],
                        h["yes"] if w["sharp_rise"] else ""] for w in load["weeks"]]), ""]
+    rest = pack.get("recovery")
+    if rest and any(w["days_with_data"] for w in rest["weeks"]):  # an export older than the window says nothing new
+        hours = lambda minutes: round(minutes / 60, 1) if minutes is not None else "—"
+        last, before = rest["last_7_days"], rest["previous_28_days"]
+        out += [f"## {h['recovery']}", "", h["recovery_line"].format(
+                    s7=hours(last["sleep_min"]), s28=hours(before["sleep_min"]), r7=last["resting_hr"] or "—",
+                    r28=before["resting_hr"] or "—", h7=last["hrv_sdnn_ms"] or "—", h28=before["hrv_sdnn_ms"] or "—",
+                    latest=rest["latest_day"]), "",
+                _table(h["cols_recovery"], [[w["week_start"], w["days_with_data"], hours(w["sleep_min"]), w["resting_hr"], w["hrv_sdnn_ms"]]
+                                            for w in rest["weeks"] if w["days_with_data"]]), ""]
     if pack.get("gear"):
         out += [f"## {h['gear']}", "", _table(h["cols_gear"], [[g["name"], g["kind"], g["km"], g["limit_km"], g["limit_pct"],
                 (g["last_used"] or "")[:10]] for g in pack["gear"]]), ""]

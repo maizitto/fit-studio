@@ -18,11 +18,12 @@ from mcp.server.fastmcp import Context, FastMCP
 
 from .context import ContextError, TrainingContext
 from .diary import ANSWER_STATUSES, Diary
-from .duplicates import dismissed_pairs, duplicates_of, possible_duplicates
+from .duplicates import duplicates_of, flagged
 from .exports import IDENTIFIERS, is_location
 from .importers import LAP_FIELDS, SWIM_FIELDS
 from .compare import compare
 from .load import training_load
+from .recovery import recovery
 from .records import cached, efficiency, records, workout_records
 from .splits import SplitProblem, custom_splits
 from .store import LibraryStore
@@ -35,6 +36,8 @@ list_diary_questions first; get_records, get_efficiency_trend and get_training_l
 and fatigue over time; open single workouts with get_workout only when you need their splits,
 and use get_splits for other split lengths (400 m, a mile, every 5 minutes). compare_workouts puts
 two sessions side by side by distance. get_gear lists shoes and bikes with their distance.
+get_recovery gives sleep, resting heart rate and HRV per day when the athlete imported an Apple
+Health export: compare them only with the athlete's own earlier values.
 Plan sessions may carry steps (warm-up, repeats, pace/heart-rate/power targets): they go to the
 athlete's watch as written, so propose targets only from the athlete's own data.
 The athlete may rate effort (rpe 1-10) and add a note to a workout: read them as how it felt.
@@ -45,7 +48,8 @@ Check get_proposal afterwards (get_training_context lists the latest decisions t
 which changes were kept. Cite workout ids as evidence.
 When the athlete asks you to answer the diary, use answer_diary_question on open questions:
 base the answer on numbers from the tools, cite the workouts, and say in limits what the data
-cannot tell (causes such as sleep or stress, too few comparable sessions, gaps in the data).
+cannot tell (causes such as stress, too few comparable sessions, gaps in the data; sleep too
+when get_recovery has no values for those days).
 The athlete keeps or dismisses it and writes the conclusion. Do not repeat a dismissed answer.
 Missing values are null and mean unknown, never zero. This is not medical advice."""
 
@@ -76,16 +80,19 @@ def build_server(data_dir: Path | str | None = None, read_only: bool | None = No
         """List imported workouts, newest first. Optional filters: sport (e.g. "running"),
         start/end as ISO dates (start inclusive, end exclusive). Use offset to page.
         possible_duplicate_of lists workouts that look like a second recording of the same session
-        (same sport, start within 2 minutes, similar distance and duration): count such a session once."""
+        (same sport, start within 2 minutes, similar distance and duration): count such a session once.
+        not_counted_duplicate_of: the athlete marked this workout as a second recording of that one;
+        it is already left out of weekly totals, load, gear distance, records and trends."""
         limit = max(1, min(limit, 200))
         offset = max(0, offset)
         items = [w for w in store.summaries()
                  if (not sport or w.get("sport") == sport)
                  and (not start or w["ts"] >= start) and (not end or w["ts"] < end)]
         page = items[offset:offset + limit]
-        twins = possible_duplicates(store.summaries(), dismissed_pairs(store))
+        twins, excluded = flagged(store), store.excluded_duplicates()
         return {"total": len(items), "offset": offset, "has_more": offset + limit < len(items),
                 "workouts": [_brief(w) | ({"possible_duplicate_of": twins[w["id"]]} if w["id"] in twins else {})
+                             | ({"not_counted_duplicate_of": excluded[w["id"]]} if w["id"] in excluded else {})
                              for w in page]}
 
     @tool
@@ -98,6 +105,8 @@ def build_server(data_dir: Path | str | None = None, read_only: bool | None = No
         usually means steady and aerobic. Use pct only when valid is true; otherwise reasons says why
         (no_heart_rate, no_speed, no_power, under_40_minutes, low_coverage, not_steady, structured_session).
         possible_duplicates: other recordings that look like the same session; count it once.
+        not_counted_duplicate_of: set when the athlete left this workout out of every count as a
+        second recording of that workout.
         structured_reps: for a structured workout run on the watch, each work rep with its target and
         in_target_pct (share of the rep's active time inside the target; null when it cannot be measured).
         best_efforts: this workout's best efforts with all-time rank.
@@ -117,6 +126,7 @@ def build_server(data_dir: Path | str | None = None, read_only: bool | None = No
         view["structured_reps"] = analysis.get("reps")
         view["possible_duplicates"] = [{k: d[k] for k in ("id", "start", "start_delta_s", "dist_m", "dur_s")}
                                        for d in duplicates_of(store, workout_id)]
+        view["not_counted_duplicate_of"] = store.excluded_duplicates().get(workout_id)
         view["left_out_as_measurement_errors"] = analysis.get("clean")
         view["best_efforts"] = [{k: r[k] for k in ["label", "value", "unit", "rank", "of", "personal_best_when_set"]}
                                 for r in workout_records(store, workout_id)]
@@ -153,7 +163,10 @@ def build_server(data_dir: Path | str | None = None, read_only: bool | None = No
     def get_plan_adherence() -> dict:
         """Each planned session with what was actually done: done, different (duration off by more
         than 25%), missed or upcoming, plus workouts that were not in the plan. Rule: same sport,
-        same local day."""
+        same local day. For a session with steps, "reps" pairs each planned work step with the
+        rep the watch recorded, in order: length_delta_pct, and on_target from the whole lap's
+        average (pace, heart rate or power) against the planned target. reason
+        "no_structured_laps" means the workout was not run as a structured workout."""
         return training.adherence()
 
     @tool
@@ -190,6 +203,17 @@ def build_server(data_dir: Path | str | None = None, read_only: bool | None = No
         result = training_load(store, months, basis)
         result["days"] = result["days"][-120:]  # the full series is long; recent days are enough to advise
         return result
+
+    @tool
+    def get_recovery(days: int = 56) -> dict:
+        """Sleep (minutes asleep), resting heart rate and HRV per day from the athlete's Apple Health
+        export, weekly means, and the last 7 days next to the 28 days before them. HRV is SDNN in ms,
+        not RMSSD: compare it only with the athlete's own values, never with RMSSD norms. A night
+        counts for the day it ends. Missing days are unknown, not zero; check latest_day, since the
+        values are as fresh as the last export. days: 7 to 366."""
+        if not 7 <= days <= 366:
+            return {"error": "invalid_arguments", "message": "days is 7 to 366."}
+        return recovery(store, days)
 
     @tool
     def compare_workouts(first_workout_id: str, second_workout_id: str) -> dict:

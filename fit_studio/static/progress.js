@@ -109,6 +109,24 @@ function renderLoad(result) {
     <div class="table-wrap"><table class="change-table load-table"><thead><tr><th>${escape(t("Week from"))}</th><th>${escape(t("Load"))}</th><th>${escape(t("Avg of 4 weeks before"))}</th><th>${escape(t("Change"))}</th></tr></thead><tbody>${weekRows}</tbody></table></div>${note}`;
 }
 
+// Sleep, resting heart rate and HRV from an Apple Health export (recovery.py).
+function renderRecovery(result) {
+  const head = `<div class="section-row"><h2>${escape(t("Sleep and recovery"))}</h2></div>`;
+  const note = `<p class="option-note">${escape(t(result.rule))}${escape(t(" Assistants read it with get_recovery."))}</p>`;
+  if (!result.latest_day) {
+    $("#recovery-panel").innerHTML = `${head}<p class="muted-line">${escape(t(result.note))}</p>`;
+    return;
+  }
+  const hours = (minutes) => numeric(minutes) ? `${(minutes / 60).toLocaleString(LOCALE, { maximumFractionDigits: 1 })} h` : "—";
+  const value = (v, unit) => numeric(v) ? `${v.toLocaleString(LOCALE, { maximumFractionDigits: 1 })} ${unit}` : "—";
+  const last = result.last_7_days, before = result.previous_28_days;
+  const pill = (label, now, then) => `<span><small>${escape(label)}</small><strong>${escape(now)}</strong><small>${escape(t("28 days before: {v}", { v: then }))}</small></span>`;
+  const pills = `<div class="load-pills recovery-pills">${pill(t("Sleep, last 7 days"), hours(last.sleep_min), hours(before.sleep_min))}${pill(t("Resting HR"), value(last.resting_hr, "bpm"), value(before.resting_hr, "bpm"))}${pill(t("HRV (SDNN)"), value(last.hrv_sdnn_ms, "ms"), value(before.hrv_sdnn_ms, "ms"))}</div>`;
+  const rows = result.weeks.filter((w) => w.days_with_data).slice(-8).map((w) => `<tr><td>${escape(shortDay(w.week_start))}</td><td>${w.days_with_data}</td><td>${hours(w.sleep_min)}</td><td>${value(w.resting_hr, "bpm")}</td><td>${value(w.hrv_sdnn_ms, "ms")}</td></tr>`).join("");
+  const stale = `<p class="option-note">${escape(t("Latest day with values: {day}. Import a newer Apple Health export to update.", { day: shortDay(result.latest_day) }))}</p>`;
+  $("#recovery-panel").innerHTML = `${head}${pills}${rows ? `<div class="table-wrap"><table class="change-table load-table"><thead><tr><th>${escape(t("Week from"))}</th><th>${escape(t("Days"))}</th><th>${escape(t("Sleep"))}</th><th>${escape(t("Resting HR"))}</th><th>HRV</th></tr></thead><tbody>${rows}</tbody></table></div>` : ""}${stale}${note}`;
+}
+
 // -- All routes of one area (heatmap.py), drawn by routemap.js ------------------
 
 function renderHeatmap(result) {
@@ -145,13 +163,15 @@ async function loadProgress() {
   try {
     const query = progressState.months ? `?months=${progressState.months}` : "";
     const loadMonths = Math.min(24, Number(progressState.months) || 12);
-    const [records, trend, load] = await Promise.all([
+    const [records, trend, load, rest] = await Promise.all([
       (await api(`/api/records${query}`)).json(),
       (await api(`/api/trends/efficiency?months=${progressState.months || 60}`)).json(),
       (await api(`/api/trends/load?months=${loadMonths}&basis=${progressState.basis}`)).json(),
+      (await api("/api/recovery?days=56")).json(),
     ]);
     if (sequence !== progressState.seq) return;
     renderLoad(load);
+    renderRecovery(rest);
     renderRecords(records);
     renderEfficiency(trend);
     await loadHeatmap();

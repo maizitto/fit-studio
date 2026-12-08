@@ -12,6 +12,9 @@ workout route in workout-routes/. It is read as a stream, never loaded whole:
 * The route comes from the workout's GPX file; its distance is measured from the points.
   Without a route, distance over time comes from the distance records.
 
+Daily recovery values are read in the same pass (see _Daily): sleep, resting heart rate and
+heart-rate variability. They are stored per day, without the names of the apps or devices.
+
 Each workout is stored with a small archive in the same format (its <Workout> element, the
 samples used and its route), so it can be exported or imported again on its own.
 XML that declares entities is refused before parsing.
@@ -241,14 +244,81 @@ class _Samples:
         self.source.append(self.sources[name])
 
 
-def read_export(source: _Source) -> tuple[list[dict], _Samples]:
+SLEEP = "HKCategoryTypeIdentifierSleepAnalysis"
+ASLEEP = {"HKCategoryValueSleepAnalysisAsleep", "HKCategoryValueSleepAnalysisAsleepUnspecified",
+          "HKCategoryValueSleepAnalysisAsleepCore", "HKCategoryValueSleepAnalysisAsleepDeep",
+          "HKCategoryValueSleepAnalysisAsleepREM"}
+AWAKE = "HKCategoryValueSleepAnalysisAwake"
+RESTING_HR = "HKQuantityTypeIdentifierRestingHeartRate"
+HRV_SDNN = "HKQuantityTypeIdentifierHeartRateVariabilitySDNN"
+NIGHT_SHIFT = timedelta(hours=6)  # sleep ending after 18:00 counts for the next day
+MAX_SLEEP_MIN = 24 * 60
+DAILY_RULE = ("Sleep: minutes asleep (core, deep, REM or unspecified; in bed is not counted), "
+              "overlapping records from different apps counted once, minus the time any of them marks awake; a night counts for the day it ends, "
+              "and sleep ending after 18:00 counts for the next day. Resting heart rate: mean of the day's values. "
+              "HRV: mean of the day's SDNN values in ms (Apple's measure, not RMSSD). Days use the time zone "
+              "written in each record.")
+
+
+class _Daily:
+    """Sleep intervals, resting heart rate and HRV (SDNN) values, by local day."""
+
+    def __init__(self):
+        self.sleep: dict[str, list[tuple[float, float]]] = {}
+        self.awake: dict[str, list[tuple[float, float]]] = {}
+        self.values: dict[tuple[str, str], list[float]] = {}
+
+    def add(self, element) -> bool:
+        kind = element.get("type")
+        if kind == SLEEP:
+            value = element.get("value")
+            target = self.sleep if value in ASLEEP else self.awake if value == AWAKE else None
+            if target is not None:
+                start, end, text = apple_time(element.get("startDate")), apple_time(element.get("endDate")), element.get("endDate") or ""
+                if start is not None and end is not None and end > start:
+                    day = (datetime.fromisoformat(text[:19]) + NIGHT_SHIFT).date().isoformat()
+                    target.setdefault(day, []).append((start, end))
+            return True
+        if kind in (RESTING_HR, HRV_SDNN):
+            value, text = _number(element.get("value")), element.get("startDate") or ""
+            if value is not None and value > 0 and apple_time(text) is not None:
+                self.values.setdefault((text[:10], "resting_hr" if kind == RESTING_HR else "hrv_sdnn_ms"), []).append(value)
+            return True
+        return False
+
+    @staticmethod
+    def _merged(intervals: list[tuple[float, float]]) -> list[tuple[float, float]]:
+        merged: list[tuple[float, float]] = []
+        for start, end in sorted(intervals):
+            if merged and start <= merged[-1][1]:
+                merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+            else:
+                merged.append((start, end))
+        return merged
+
+    def days(self) -> list[dict]:
+        result: dict[str, dict[str, Any]] = {}
+        for day, intervals in self.sleep.items():
+            asleep, awake = self._merged(intervals), self._merged(self.awake.get(day, []))
+            total = sum(end - start for start, end in asleep)
+            # Time one source marks awake is not sleep, even when another source's coarser record covers it.
+            total -= sum(max(0.0, min(a_end, w_end) - max(a_start, w_start)) for a_start, a_end in asleep for w_start, w_end in awake)
+            result.setdefault(day, {})["sleep_min"] = round(min(max(total, 0) / 60, MAX_SLEEP_MIN))
+        for (day, key), values in self.values.items():
+            result.setdefault(day, {})[key] = round(sum(values) / len(values), 1)
+        return [{"day": day, "sleep_min": v.get("sleep_min"), "resting_hr": v.get("resting_hr"),
+                 "hrv_sdnn_ms": v.get("hrv_sdnn_ms")} for day, v in sorted(result.items())]
+
+
+def read_export(source: _Source, daily: _Daily | None = None) -> tuple[list[dict], _Samples]:
     if source.export is None:
         raise ImportProblem("No export.xml in this Apple Health export.")
     _check_head(source)
     workouts, samples = [], _Samples()
     for element in _elements(source):
         if element.tag == "Record":
-            samples.add(element)
+            if daily is None or not daily.add(element):
+                samples.add(element)
         elif element.tag == "Workout":
             found = _workout(element)
             if found:
@@ -383,10 +453,17 @@ def to_workout(workout: dict, route: list[dict], filename: str, digest: str) -> 
     return result
 
 
-def apple_items(source: _Source) -> Iterator[tuple[str, bytes | ImportProblem, list[dict] | None]]:
-    """(stored file name, original bytes or problem, parsed workouts) for each workout in the export."""
-    workouts, samples = read_export(source)
+def apple_items(source: _Source, on_daily=None) -> Iterator[tuple[str, bytes | ImportProblem, list[dict] | None]]:
+    """(stored file name, original bytes or problem, parsed workouts) for each workout in the export.
+    on_daily, when given, receives the daily recovery values (_Daily.days) before any workout."""
+    daily = _Daily() if on_daily else None
+    workouts, samples = read_export(source, daily)
+    days = daily.days() if daily else []
+    if days:
+        on_daily(days)
     if not workouts:
+        if days:
+            return
         raise ImportProblem("This Apple Health export contains no workouts.")
     _assign(workouts, samples)
     del samples
@@ -404,9 +481,9 @@ def apple_items(source: _Source) -> Iterator[tuple[str, bytes | ImportProblem, l
         yield name, raw, [parsed]
 
 
-def zip_items(archive: zipfile.ZipFile):
-    return apple_items(_Source(archive=archive))
+def zip_items(archive: zipfile.ZipFile, on_daily=None):
+    return apple_items(_Source(archive=archive), on_daily)
 
 
-def folder_items(folder: Path):
-    return apple_items(_Source(folder=folder))
+def folder_items(folder: Path, on_daily=None):
+    return apple_items(_Source(folder=folder), on_daily)

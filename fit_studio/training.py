@@ -8,6 +8,8 @@ Simple, visible rules only; nothing here is a physiological model:
   is outside that range, "missed" when the day has passed without a matching workout,
   "upcoming" for today and later. Workouts inside the plan's dates that match nothing
   are listed as unplanned.
+* A matched session with steps also compares its work steps with the reps the watch
+  recorded, one by one (see repcompare.py).
 * Weekly totals are sums over Monday-to-Sunday weeks in the computer's local time.
 * Effort load is the athlete's own effort rating (1-10) times the minutes (session RPE),
   summed only over the workouts that have a rating.
@@ -18,6 +20,7 @@ from datetime import date, datetime, timedelta, tzinfo
 from typing import Any
 
 from .context import TrainingContext
+from .repcompare import compare
 from .store import LibraryStore
 
 DURATION_TOLERANCE = 0.25
@@ -76,7 +79,7 @@ class Training:
             return result
         first, last = date.fromisoformat(sessions[0]["date"]), date.fromisoformat(sessions[-1]["date"])
         by_day: dict[date, list[dict]] = {}
-        for summary in self.store.summaries(first, last):
+        for summary in self.store.summaries(first, last, counted_only=True):
             day = local_day(summary["ts"], self.zone)
             if first <= day <= last:
                 by_day.setdefault(day, []).append(summary)
@@ -93,14 +96,16 @@ class Training:
             if index not in matches and workout["id"] not in used:
                 matches[index] = workout
                 used.add(workout["id"])
+        reps = self._executed_reps([matches[i]["id"] for i, planned in enumerate(sessions) if i in matches and planned.get("steps")])
         totals = result["totals"]
         for index, planned in enumerate(sessions):
             day = date.fromisoformat(planned["date"])
             match = matches.get(index)
-            entry: dict[str, Any] = {"planned": planned, "workout": None, "status": None, "minutes_delta": None, "note": None}
+            entry: dict[str, Any] = {"planned": planned, "workout": None, "status": None, "minutes_delta": None, "note": None, "reps": None}
             if match:
                 actual = _minutes(match)
                 entry["workout"] = _workout_line(match)
+                entry["reps"] = compare(planned.get("steps"), reps.get(match["id"]))
                 if actual is None:
                     entry["status"], entry["note"] = "done", "Duration not recorded."
                 else:
@@ -124,6 +129,13 @@ class Training:
         result["unplanned"] = [_workout_line(w) for day in sorted(by_day) for w in by_day[day] if w["id"] not in used]
         return result
 
+    def _executed_reps(self, ids: list[str]) -> dict[str, dict]:
+        """Recorded work reps of the given workouts (from the analysis cache), by workout id."""
+        if not ids:
+            return {}
+        from .records import cached  # records imports this module
+        return {row["id"]: row["bests"]["reps"] for row in cached(self.store, ids) if row["bests"].get("reps")}
+
     def weekly(self, weeks: int = 8, today: date | None = None) -> dict:
         weeks = max(1, min(int(weeks), MAX_WEEKS))
         today = today or datetime.now(self.zone).date()
@@ -134,7 +146,7 @@ class Training:
                          "rpe_load": 0, "rated_sessions": 0}
                 for monday in mondays}
         start = mondays[0]
-        for summary in self.store.summaries(start, this_monday + timedelta(days=6)):
+        for summary in self.store.summaries(start, this_monday + timedelta(days=6), counted_only=True):
             day = local_day(summary["ts"], self.zone)
             monday = day - timedelta(days=day.weekday())
             row = rows.get(monday)

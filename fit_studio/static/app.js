@@ -97,7 +97,7 @@ function renderLibrary() {
   $("#list-subtitle").textContent = state.workouts.length ? t("Select the sessions to export.") : "";
   $("#workout-rows").innerHTML = list.slice(0, state.limit).map((workout) => `<tr class="${workout.id === state.activeId ? "active" : ""}">
     <td class="check-cell"><input type="checkbox" data-select="${escape(workout.id)}" ${state.selected.has(workout.id) ? "checked" : ""} aria-label="Select ${escape(sportName(workout.sport))} on ${escape(formatDate(workout.ts, true))}"></td>
-    <td><button class="workout-open" data-open="${escape(workout.id)}">${sportIcon(workout.sport)}<span><strong>${escape(sportName(workout.sport))}${isDemo(workout) ? '<span class="example-tag">EXAMPLE</span>' : ""}${workout.possible_duplicates ? `<span class="duplicate-tag" title="${escape(t("Looks like a second recording of the same session: open it to check."))}">${escape(t("Duplicate?"))}</span>` : ""}</strong><small>${escape(formatDate(workout.ts))} · ${escape(formatTime(workout.ts))}${workout.feel?.rpe ? ` · <span class="rpe-chip" title="${escape(t("Effort {n}/10", { n: workout.feel.rpe }))}">RPE ${workout.feel.rpe}</span>` : ""}${workout.feel?.note ? ` <span class="note-mark" title="${escape(workout.feel.note)}" data-user>✎</span>` : ""}</small></span></button></td>
+    <td><button class="workout-open" data-open="${escape(workout.id)}">${sportIcon(workout.sport)}<span><strong>${escape(sportName(workout.sport))}${isDemo(workout) ? '<span class="example-tag">EXAMPLE</span>' : ""}${workout.possible_duplicates ? `<span class="duplicate-tag" title="${escape(t("Looks like a second recording of the same session: open it to check."))}">${escape(t("Duplicate?"))}</span>` : ""}${workout.not_counted_duplicate_of ? `<span class="duplicate-tag not-counted" title="${escape(t("Left out of the counts as a second recording."))}">${escape(t("Not counted"))}</span>` : ""}</strong><small>${escape(formatDate(workout.ts))} · ${escape(formatTime(workout.ts))}${workout.feel?.rpe ? ` · <span class="rpe-chip" title="${escape(t("Effort {n}/10", { n: workout.feel.rpe }))}">RPE ${workout.feel.rpe}</span>` : ""}${workout.feel?.note ? ` <span class="note-mark" title="${escape(workout.feel.note)}" data-user>✎</span>` : ""}</small></span></button></td>
     <td>${distance(workout.session.dist_m)}</td><td>${duration(workout.session.dur_s)}</td><td>${dataBadge(workout)}</td></tr>`).join("");
   const selectedVisible = list.filter((w) => state.selected.has(w.id)).length;
   $("#select-all").checked = list.length > 0 && selectedVisible === list.length;
@@ -194,8 +194,10 @@ function renderDetail() {
   const labelPace = w.sport === "cycling" ? "Speed" : "Pace";
   const listEntry = state.workouts.find((item) => item.id === w.id) || w;
   const issues = warnings(w);
-  const duplicateNotes = (w.possible_duplicates || []).map((d) => `<div class="quality-note warning duplicate-note">${icon("alert")}<span>${escape(t("Possible duplicate: another recording of this sport starts {delta} s apart ({dist} · {time}{file}). To keep one, open the other and remove it.", { delta: Math.abs(d.start_delta_s), dist: distance(d.dist_m), time: duration(d.dur_s), file: d.file ? ` · ${d.file}` : "" }))}
-    <span class="duplicate-actions"><button type="button" class="link-button" data-open-duplicate="${escape(d.id)}">${escape(t("Open it"))}</button><button type="button" class="link-button" data-not-duplicate="${escape(d.id)}">${escape(t("Not a duplicate"))}</button></span></span></div>`).join("");
+  const duplicateNotes = (w.possible_duplicates || []).map((d) => `<div class="quality-note warning duplicate-note">${icon("alert")}<span>${escape(t("Possible duplicate: another recording of this sport starts {delta} s apart ({dist} · {time}{file}). Leave this one out of the counts, or open the other and remove it.", { delta: Math.abs(d.start_delta_s), dist: distance(d.dist_m), time: duration(d.dur_s), file: d.file ? ` · ${d.file}` : "" }))}
+    <span class="duplicate-actions"><button type="button" class="link-button" data-exclude-duplicate="${escape(d.id)}">${escape(t("Don't count this one"))}</button><button type="button" class="link-button" data-open-duplicate="${escape(d.id)}">${escape(t("Open it"))}</button><button type="button" class="link-button" data-not-duplicate="${escape(d.id)}">${escape(t("Not a duplicate"))}</button></span></span></div>`).join("")
+    + (w.not_counted_duplicate_of ? `<div class="quality-note duplicate-note">${icon("file")}<span>${escape(t("Not counted: marked as a second recording of another workout. It stays in the library but is left out of weekly totals, load, gear distance, records and trends."))}
+    <span class="duplicate-actions"><button type="button" class="link-button" data-open-duplicate="${escape(w.not_counted_duplicate_of)}">${escape(t("Open the counted one"))}</button><button type="button" class="link-button" data-count-again>${escape(t("Count it again"))}</button></span></span></div>` : "");
   const qualityNotes = duplicateNotes + (issues.length ? issues.map((item) => `<div class="quality-note ${item.level === "info" ? "" : "warning"}">${icon(item.level === "info" ? "file" : "alert")}<span>${escape(t(item.message))}</span></div>`).join("") : (duplicateNotes ? "" : `<div class="quality-note">${icon("check")}<span>No issues reported.</span></div>`));
   $("#detail-card").innerHTML = `<button type="button" class="detail-back"><span aria-hidden="true">↑</span><span>Back to sessions</span></button><div class="detail-header">${sportIcon(w.sport)}<div><h2>${escape(sportName(w.sport))}${isDemo(w) ? ' <span class="example-tag">EXAMPLE</span>' : ""}</h2><small>${escape(formatDate(w.ts, true))} · ${escape(formatTime(w.ts))}</small></div>${dataBadge(listEntry)}</div>
     <div class="detail-stats"><div class="detail-stat"><small>Distance</small><strong>${metricValue(numeric(session.dist_m) ? session.dist_m / 1000 : null, "km")}</strong></div><div class="detail-stat"><small>Active time</small><strong>${escape(duration(session.dur_s))}</strong></div><div class="detail-stat"><small>Avg HR</small><strong>${metricValue(session.fc_avg, "bpm")}</strong></div></div>
@@ -502,7 +504,7 @@ async function importFiles(allFiles) {
   if (!files.length) { toast("No FIT, GPX, TCX, ZIP or JSON files in the selection.", true); return; }
   state.importing = true;
   setImportBusy(true);
-  let added = [], duplicates = 0; const errors = [], records = [];
+  let added = [], duplicates = 0, healthDays = 0; const errors = [], records = [];
   try {
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
@@ -513,7 +515,7 @@ async function importFiles(allFiles) {
         if (archive) $("#import-progress-text").textContent = t("Reading the archive {file}… large exports take a few minutes.", { file: file.name });
         const response = await api(`/api/import?filename=${encodeURIComponent(file.name)}`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file });
         const result = await response.json();
-        added.push(...result.added); duplicates += result.duplicates;
+        added.push(...result.added); duplicates += result.duplicates; healthDays += result.health_days || 0;
         records.push(...(result.records || []));
         for (const problem of result.errors || []) errors.push({ file: `${file.name} › ${problem.file}`, message: t(problem.message) });
       } catch (error) { errors.push({ file: file.name, message: error.message }); }
@@ -521,6 +523,7 @@ async function importFiles(allFiles) {
     await refresh(added);
     const plural = (n, one, many) => t(n === 1 ? one : many, { n });
     const message = [plural(added.length, "1 workout imported", "{n} workouts imported"), duplicates && plural(duplicates, "1 duplicate skipped", "{n} duplicates skipped"),
+      healthDays && plural(healthDays, "sleep and recovery for 1 day", "sleep and recovery for {n} days"),
       skipped && plural(skipped, "1 unsupported file ignored", "{n} unsupported files ignored"), errors.length && plural(errors.length, "1 file not imported", "{n} files not imported")].filter(Boolean).join(" · ");
     $("#import-report").innerHTML = `<div class="report-line"><span>${escape(message)}</span><button class="dismiss-report" aria-label="Close import summary">${icon("close")}</button></div>${recordsReport(records)}${errors.length ? `<details open><summary>Check the files that were not imported</summary><ul>${errors.map((error) => `<li><strong>${escape(error.file)}</strong>: ${escape(error.message)}</li>`).join("")}</ul></details>` : ""}`;
     $("#import-report").hidden = false;
@@ -683,6 +686,18 @@ $("#detail-card").addEventListener("click", async (event) => {
   if (metric) { state.metric = metric.dataset.metric; renderDetail(); return; }
   const twin = event.target.closest("[data-open-duplicate]");
   if (twin) { openWorkout(twin.dataset.openDuplicate); return; }
+  const leaveOut = event.target.closest("[data-exclude-duplicate]"), countAgain = event.target.closest("[data-count-again]");
+  if (leaveOut || countAgain) {
+    try {
+      const id = state.activeId;
+      if (leaveOut) await api(`/api/workouts/${encodeURIComponent(id)}/duplicate`, jsonOptions({ other_id: leaveOut.dataset.excludeDuplicate }));
+      else await api(`/api/workouts/${encodeURIComponent(id)}/count-again`, { method: "POST" });
+      await refresh();
+      await openWorkout(id);
+      toast(leaveOut ? "Saved: this recording is no longer counted." : "Saved: counted again.");
+    } catch (error) { toast(error.message, true); }
+    return;
+  }
   const notTwin = event.target.closest("[data-not-duplicate]");
   if (notTwin) {
     try {

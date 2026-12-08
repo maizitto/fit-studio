@@ -103,6 +103,53 @@ class StructuredTests(unittest.TestCase):
                          {"valid": False, "reasons": ["not_steady"], "basis": "speed"})
 
 
+class PlanRepsTests(unittest.TestCase):
+    def setUp(self):
+        from fit_studio.context import TrainingContext
+        from fit_studio.training import Training
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.store = LibraryStore(folder.name)
+        self.addCleanup(self.store.close)
+        self.context = TrainingContext(self.store)
+        self.training = Training(self.store, self.context, zone=timezone.utc)
+
+    def test_planned_work_steps_expand_repeats(self):
+        from fit_studio.repcompare import planned_work
+        self.assertEqual(len(planned_work(PLAN["steps"])), 2)
+        self.assertEqual(planned_work([]), [])
+
+    def test_each_planned_rep_against_the_recorded_one(self):
+        from datetime import date
+        self.store.add([structured_run()])
+        self.context.save("plan", 0, {"sessions": [PLAN]}, "Intervals")
+        [entry] = self.training.adherence(today=date(2026, 11, 11))["sessions"]
+        reps = entry["reps"]
+        self.assertEqual((reps["planned_reps"], reps["recorded_reps"], reps["with_target"], reps["on_target"]), (2, 2, 2, 1))
+        first, second = reps["reps"]
+        self.assertEqual((first["planned"], first["lap"], first["length_delta_pct"], first["on_target"]), ("5 min @ 4:00–4:10/km", 2, 0.0, True))
+        self.assertAlmostEqual(second["actual"], 253.2, places=1)  # half at 4.1 m/s, half at 3.8 m/s
+        self.assertFalse(second["on_target"])
+        self.assertEqual(second["in_target_pct"], 50)
+
+    def test_free_run_against_a_structured_plan(self):
+        from datetime import date
+        workout = structured_run()
+        for lap in workout["source_data"]["lap"]:
+            del lap["wkt_step_index"]
+        self.store.add([workout])
+        self.context.save("plan", 0, {"sessions": [PLAN]}, "Intervals")
+        [entry] = self.training.adherence(today=date(2026, 11, 11))["sessions"]
+        self.assertEqual((entry["reps"]["reason"], entry["reps"]["reps"]), ("no_structured_laps", []))
+
+    def test_session_without_steps_has_no_comparison(self):
+        from datetime import date
+        self.store.add([structured_run()])
+        self.context.save("plan", 0, {"sessions": [{"date": "2026-11-10", "sport": "running", "minutes": 27}]}, "Easy")
+        [entry] = self.training.adherence(today=date(2026, 11, 11))["sessions"]
+        self.assertIsNone(entry["reps"])
+
+
 def swim_document(old=False):
     def at(seconds):
         return (T0 + timedelta(seconds=seconds)).strftime("%Y-%m-%dT%H:%M:%SZ")

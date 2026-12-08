@@ -164,8 +164,13 @@
     "Deltas compare the earlier session with this one: negative pace = it was faster.": "Le differenze confrontano la sessione precedente con questa: passo negativo = era più veloce.",
     "This workout has no distance, so similar sessions cannot be chosen by distance.": "Questo allenamento non ha una distanza, quindi le sessioni simili non si possono scegliere per distanza.",
     "Filter {sport}: {time}": "Filtra {sport}: {time}",
-    "Possible duplicate: another recording of this sport starts {delta} s apart ({dist} · {time}{file}). To keep one, open the other and remove it.":
-      "Possibile doppione: un'altra registrazione di questo sport parte a {delta} s di distanza ({dist} · {time}{file}). Per tenerne una, apri l'altra e rimuovila.",
+    "Possible duplicate: another recording of this sport starts {delta} s apart ({dist} · {time}{file}). Leave this one out of the counts, or open the other and remove it.":
+      "Possibile doppione: un'altra registrazione di questo sport parte a {delta} s di distanza ({dist} · {time}{file}). Escludi questa dai conteggi, oppure apri l'altra e rimuovila.",
+    "Don't count this one": "Non contare questa", "Saved: this recording is no longer counted.": "Salvato: questa registrazione non viene più contata.",
+    "Not counted: marked as a second recording of another workout. It stays in the library but is left out of weekly totals, load, gear distance, records and trends.":
+      "Non contata: segnata come seconda registrazione di un altro allenamento. Resta nell'archivio ma è esclusa da totali settimanali, carico, km dell'attrezzatura, record e andamenti.",
+    "Open the counted one": "Apri quella contata", "Count it again": "Contala di nuovo", "Saved: counted again.": "Salvato: viene di nuovo contata.",
+    "Not counted": "Non contata", "Left out of the counts as a second recording.": "Esclusa dai conteggi come seconda registrazione.",
     "Open it": "Aprila", "Not a duplicate": "Non è un doppione", "Saved: not a duplicate.": "Salvato: non è un doppione.", "Duplicate?": "Doppione?",
     "Looks like a second recording of the same session: open it to check.": "Sembra una seconda registrazione della stessa sessione: aprila per controllare.",
     "The GPX track has times but no coordinates, as some apps write for pool swims: import the .fit file of the same workout instead.":
@@ -277,6 +282,19 @@
   });
 
   Object.assign(IT, {
+    "Reps not compared: the workout has no structured laps.": "Ripetute non confrontate: l'allenamento non ha giri strutturati.",
+    "Reps {done} of {planned} · {on} of {targets} on target": "Ripetute {done} su {planned} · {on} su {targets} nel target",
+    "Reps {done} of {planned}": "Ripetute {done} su {planned}", "not recorded": "non registrata",
+    "PLANNED": "PREVISTA", "RECORDED": "REGISTRATA", "AVERAGE": "MEDIA",
+    "Paired in order, first with first. Average: the whole lap's average against the planned target (✓ inside, ✗ outside); a rep can be inside on average and still drift.": "Abbinate in ordine, la prima con la prima. Media: la media dell'intero giro rispetto al target previsto (✓ dentro, ✗ fuori); una ripetuta può essere dentro in media e variare comunque.",
+    "Sleep and recovery": "Sonno e recupero", " Assistants read it with get_recovery.": " Gli assistenti lo leggono con get_recovery.",
+    "28 days before: {v}": "28 giorni prima: {v}", "Sleep, last 7 days": "Sonno, ultimi 7 giorni", "Resting HR": "FC a riposo",
+    "HRV (SDNN)": "HRV (SDNN)", "Days": "Giorni", "Sleep": "Sonno",
+    "Latest day with values: {day}. Import a newer Apple Health export to update.": "Ultimo giorno con valori: {day}. Importa un'esportazione di Apple Salute più recente per aggiornare.",
+    "No daily values yet: import an Apple Health export (export.zip) to add sleep, resting heart rate and HRV.": "Ancora nessun valore giornaliero: importa un'esportazione di Apple Salute (export.zip) per aggiungere sonno, FC a riposo e HRV.",
+    "sleep and recovery for 1 day": "sonno e recupero per 1 giorno", "sleep and recovery for {n} days": "sonno e recupero per {n} giorni",
+    "Sleep: minutes asleep (core, deep, REM or unspecified; in bed is not counted), overlapping records from different apps counted once, minus the time any of them marks awake; a night counts for the day it ends, and sleep ending after 18:00 counts for the next day. Resting heart rate: mean of the day's values. HRV: mean of the day's SDNN values in ms (Apple's measure, not RMSSD). Days use the time zone written in each record. Weeks run Monday to Sunday; the last 7 days are compared with the 28 days before them.":
+      "Sonno: minuti addormentati (core, profondo, REM o non specificato; a letto non conta), registrazioni sovrapposte di app diverse contate una volta, meno il tempo che una di esse segna da sveglio; una notte conta per il giorno in cui finisce, e il sonno che finisce dopo le 18:00 conta per il giorno dopo. FC a riposo: media dei valori del giorno. HRV: media dei valori SDNN del giorno in ms (la misura di Apple, non RMSSD). I giorni usano il fuso orario scritto in ogni registrazione. Le settimane vanno da lunedì a domenica; gli ultimi 7 giorni sono confrontati con i 28 precedenti.",
     "Add to calendar (.ics)": "Aggiungi al calendario (.ics)", "Workouts for the watch ({n} .fit)": "Allenamenti per l'orologio ({n} .fit)",
     "The calendar file updates the same events when you import it again. Each .fit workout has the session's steps (warm-up, repeats, targets) or, without steps, one timed step named after the session; many Garmin watches load them from GARMIN/NewFiles over USB.":
       "Importando di nuovo il file del calendario si aggiornano gli stessi eventi. Ogni allenamento .fit contiene i passi della sessione (riscaldamento, ripetute, obiettivi) oppure, senza passi, un solo passo a tempo con il nome della sessione; molti orologi Garmin li caricano da GARMIN/NewFiles via USB.",

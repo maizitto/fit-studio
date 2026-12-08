@@ -3,7 +3,8 @@ one from another app, or the same workout exported twice with slightly different
 
 Workout ids come from the content (sport, start, distance, duration), so near-identical
 recordings are stored as two workouts. They are flagged, never merged or deleted: the athlete
-removes one, or says they are not duplicates. The rule is simple and visible: same sport,
+removes one, marks one as not counted (it stays in the library but leaves totals, load, gear
+distance, records and trends), or says they are not duplicates. The rule is simple and visible: same sport,
 starts at most 2 minutes apart, distance within 3% (or both without distance) and duration
 within 10% when both have one.
 """
@@ -49,10 +50,13 @@ def similar(a: dict, b: dict) -> bool:
     return _close(first.get("dur_s"), second.get("dur_s"), DURATION_TOLERANCE) is not False
 
 
-def possible_duplicates(summaries: list[dict], dismissed: set[str] | None = None) -> dict[str, list[str]]:
-    """Workout id → ids of other workouts that look like the same session."""
-    dismissed = dismissed or set()
-    timed = sorted(((t, s) for s in summaries if (t := _seconds(s.get("ts", ""))) is not None), key=lambda item: item[0])
+def possible_duplicates(summaries: list[dict], dismissed: set[str] | None = None,
+                        excluded: dict[str, str] | None = None) -> dict[str, list[str]]:
+    """Workout id → ids of other workouts that look like the same session. Workouts already
+    marked as not counted are settled and left out."""
+    dismissed, excluded = dismissed or set(), excluded or {}
+    timed = sorted(((t, s) for s in summaries if s["id"] not in excluded and (t := _seconds(s.get("ts", ""))) is not None),
+                   key=lambda item: item[0])
     found: dict[str, list[str]] = {}
     for index, (start, item) in enumerate(timed):
         for other_start, other in timed[index + 1:]:
@@ -75,10 +79,28 @@ def dismiss(store, first: str, second: str) -> None:
     store.set_setting("not_duplicates", pairs[-MAX_DISMISSED:])
 
 
+def flagged(store, items: list[dict] | None = None) -> dict[str, list[str]]:
+    return possible_duplicates(store.summaries() if items is None else items, dismissed_pairs(store), store.excluded_duplicates())
+
+
+def exclude(store, workout_id: str, kept_id: str) -> None:
+    """Leave workout_id out of every count; kept_id is the recording that stays counted."""
+    store.set_setting("excluded_duplicates", store.excluded_duplicates() | {workout_id: kept_id})
+
+
+def count_again(store, workout_id: str) -> bool:
+    excluded = store.excluded_duplicates()
+    if workout_id not in excluded:
+        return False
+    del excluded[workout_id]
+    store.set_setting("excluded_duplicates", excluded)
+    return True
+
+
 def duplicates_of(store, workout_id: str) -> list[dict]:
     """The possible duplicates of one workout, with what is needed to tell them apart."""
     items = store.summaries()
-    twins = possible_duplicates(items, dismissed_pairs(store)).get(workout_id, [])
+    twins = flagged(store, items).get(workout_id, [])
     if not twins:
         return []
     by_id = {item["id"]: item for item in items}

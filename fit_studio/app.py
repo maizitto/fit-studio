@@ -25,7 +25,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from . import __version__
 from .context import ContextError, TrainingContext
 from .diary import Diary
-from .duplicates import dismiss as dismiss_duplicate, dismissed_pairs, duplicates_of, possible_duplicates
+from .duplicates import count_again, dismiss as dismiss_duplicate, duplicates_of, exclude as exclude_duplicate, flagged
 from .demo import demo_workouts, seed_demo_context, seed_demo_feel
 from .analysis import hr_spike_times
 from .compare import compare
@@ -34,6 +34,7 @@ from .heatmap import heatmap
 from .importers import ImportProblem
 from .ingest import after_import, import_archive, import_bytes
 from .load import training_load
+from .recovery import recovery
 from .mcp_http import DEFAULT_PORT as MCP_HTTP_PORT, HttpMcp, ensure_token, rotate_token
 from .pack import HEADINGS, build_pack, to_markdown
 from .planexport import plan_calendar, workouts_zip
@@ -358,11 +359,29 @@ def create_app(data_dir: Path | str | None = None, watch: Path | str | None = No
     @app.get("/api/workouts")
     def workouts():
         items = store.summaries()
-        twins = possible_duplicates(items, dismissed_pairs(store))
+        twins, excluded = flagged(store, items), store.excluded_duplicates()
         for item in items:
             if item["id"] in twins:
                 item["possible_duplicates"] = twins[item["id"]]
+            if item["id"] in excluded:
+                item["not_counted_duplicate_of"] = excluded[item["id"]]
         return {"workouts": items}
+
+    @app.post("/api/workouts/{workout_id}/duplicate")
+    async def mark_duplicate(workout_id: str, request: Request):
+        """Leave this workout out of every count, as a second recording of other_id."""
+        body = await json_body(request)
+        other = body.get("other_id")
+        if not isinstance(other, str) or other not in {d["id"] for d in duplicates_of(store, workout_id)}:
+            raise HTTPException(409, "Only a workout flagged as a possible duplicate of other_id can be left out.")
+        exclude_duplicate(store, workout_id, other)
+        return {"not_counted_duplicate_of": other}
+
+    @app.post("/api/workouts/{workout_id}/count-again")
+    def count_workout_again(workout_id: str):
+        if not count_again(store, workout_id):
+            raise HTTPException(404, "This workout is not marked as a duplicate.")
+        return {"counted": True}
 
     @app.post("/api/workouts/{workout_id}/not-duplicate")
     async def not_duplicate(workout_id: str, request: Request):
@@ -386,7 +405,8 @@ def create_app(data_dir: Path | str | None = None, watch: Path | str | None = No
             extra["hr_spike_times"] = hr_spike_times(samples.get("fields") or [], samples.get("rows") or [])
         return {k: v for k, v in item.items() if k != "source_data"} | {
             "feel": store.feel(workout_id), "gear_id": store.workout_gear(workout_id), "analysis": extra,
-            "possible_duplicates": duplicates_of(store, workout_id)}
+            "possible_duplicates": duplicates_of(store, workout_id),
+            "not_counted_duplicate_of": store.excluded_duplicates().get(workout_id)}
 
     @app.get("/api/workouts/{workout_id}/records")
     def workout_bests(workout_id: str):
@@ -718,6 +738,12 @@ def create_app(data_dir: Path | str | None = None, watch: Path | str | None = No
         if basis not in {"effort", "hr"} or not 1 <= months <= 24:
             raise HTTPException(400, "Choose basis effort or hr and 1 to 24 months.")
         return await run_in_threadpool(training_load, store, months, basis)
+
+    @app.get("/api/recovery")
+    def get_recovery(days: int = 56):
+        if not 7 <= days <= 366:
+            raise HTTPException(400, "Choose 7 to 366 days.")
+        return recovery(store, days)
 
     @app.get("/api/heatmap")
     async def get_heatmap(sport: str | None = None, months: int | None = None, area: int = 0):

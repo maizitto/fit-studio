@@ -44,7 +44,7 @@ def zone_minutes(histogram: dict, max_hr: int) -> list[float]:
 
 def workout_loads(store, basis: str, since: date, until: date, zone=None) -> tuple[dict[str, float], list[dict]]:
     """Load per workout id and the workouts considered."""
-    workouts = [w for w in store.summaries(since, until) if since <= local_day(w["ts"], zone) <= until]
+    workouts = [w for w in store.summaries(since, until, counted_only=True) if since <= local_day(w["ts"], zone) <= until]
     loads: dict[str, float] = {}
     if basis == "effort":
         for w in workouts:

@@ -83,11 +83,15 @@ def import_archive(store: LibraryStore, path: str | Path) -> dict:
     try:
         with zipfile.ZipFile(path) as archive:
             if applehealth.is_export(archive):
-                return _collect(store, applehealth.zip_items(archive), "apple_health")
+                days: list[int] = []
+                summary = _collect(store, applehealth.zip_items(archive, lambda d: days.append(store.save_daily_health(d))), "apple_health")
+                return summary | {"health_days": sum(days)}
     except zipfile.BadZipFile as error:
         raise ImportProblem("This is not a valid ZIP archive.") from error
     return _collect(store, _members(path), "archive")
 
 
 def import_apple_folder(store: LibraryStore, folder: Path) -> dict:
-    return _collect(store, applehealth.folder_items(folder), "apple_health")
+    days: list[int] = []
+    summary = _collect(store, applehealth.folder_items(folder, lambda d: days.append(store.save_daily_health(d))), "apple_health")
+    return summary | {"health_days": sum(days)}

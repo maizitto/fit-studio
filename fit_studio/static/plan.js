@@ -164,7 +164,26 @@ function actualCell(entry) {
   const what = [numeric(w.minutes) ? `${integer.format(w.minutes)} min` : null, numeric(w.dist_m) ? distance(w.dist_m) : null].filter(Boolean).join(" · ");
   const delta = entry.minutes_delta;
   const note = entry.status === "different" && numeric(delta) ? t(delta > 0 ? "Longer than planned by {n} min." : "Shorter than planned by {n} min.", { n: Math.abs(Math.round(delta)) }) : entry.note ? t(entry.note) : "";
-  return `${label}<button class="link-button" data-open-actual="${escape(w.id)}">${escape(what || t("Open"))}</button>${note ? `<small>${escape(note)}</small>` : ""}`;
+  return `${label}<button class="link-button" data-open-actual="${escape(w.id)}">${escape(what || t("Open"))}</button>${note ? `<small>${escape(note)}</small>` : ""}${repsCompare(entry.reps)}`;
+}
+
+// Planned work steps next to the reps the watch recorded, in order.
+function repsCompare(c) {
+  if (!c) return "";
+  if (c.reason) return `<small>${escape(t("Reps not compared: the workout has no structured laps."))}</small>`;
+  const head = c.with_target
+    ? t("Reps {done} of {planned} · {on} of {targets} on target", { done: Math.min(c.recorded_reps, c.planned_reps), planned: c.planned_reps, on: c.on_target, targets: c.with_target })
+    : t("Reps {done} of {planned}", { done: Math.min(c.recorded_reps, c.planned_reps), planned: c.planned_reps });
+  const value = (r) => {
+    if (!numeric(r.actual)) return "—";
+    return r.target.type === "pace" ? `${clockText(r.actual)}/km` : `${integer.format(r.actual)} ${r.target.type === "hr" ? "bpm" : "W"}`;
+  };
+  const rows = c.reps.map((r) => `<tr><td>${r.rep}</td><td>${escape(stepText(r.step))}</td>
+    <td>${r.lap ? escape([numeric(r.dur_s) ? clockText(r.dur_s) : null, numeric(r.dist_m) ? distance(r.dist_m) : null].filter(Boolean).join(" · ")) : escape(t("not recorded"))}</td>
+    <td>${numeric(r.length_delta_pct) ? `${r.length_delta_pct > 0 ? "+" : ""}${r.length_delta_pct}%` : "—"}</td>
+    <td>${r.target ? `<span class="in-target${r.on_target ? " good" : ""}">${escape(value(r))}${r.on_target === null ? "" : r.on_target ? " ✓" : " ✗"}</span>` : "—"}</td></tr>`).join("");
+  return `<details class="reps-compare"><summary>${escape(head)}</summary><div class="table-wrap"><table class="lap-table"><thead><tr><th>REP</th><th>${escape(t("PLANNED"))}</th><th>${escape(t("RECORDED"))}</th><th>±</th><th>${escape(t("AVERAGE"))}</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="chart-note">${escape(t("Paired in order, first with first. Average: the whole lap's average against the planned target (✓ inside, ✗ outside); a rep can be inside on average and still drift."))}</p></details>`;
 }
 
 function adherenceSummary(a) {
