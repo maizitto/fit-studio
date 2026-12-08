@@ -34,7 +34,7 @@ async function refreshPendingBadge() {
     const badge = $("#nav-pending");
     badge.textContent = context.pending_proposals;
     badge.hidden = context.pending_proposals === 0;
-    badge.setAttribute("aria-label", `${context.pending_proposals} suggestions to review`);
+    badge.setAttribute("aria-label", t("Suggestions to review: {n}", { n: context.pending_proposals }));
   } catch (_) { /* The library view reports connection problems. */ }
 }
 

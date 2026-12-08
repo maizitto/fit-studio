@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "fit-studio"
 dynamic = ["version"]
-description = "Your training history on your own computer. Your AI assistant suggests plan changes over MCP; nothing changes until you approve."
+description = "A local library of your workouts. An AI assistant reads it over MCP and proposes plan changes; you approve or reject each one."
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]

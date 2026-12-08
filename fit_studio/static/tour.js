@@ -9,9 +9,9 @@ const FLOW = [
   ["Inbox folder", "FIT Studio picks it up by itself, once, and keeps the original."],
   ["Library", "one file on this computer: workouts, how they felt, gear, goal, plan and every version, your diary."],
   ["Analysis", "best efforts, zones, cardiac drift, training load, measurement errors left out. Computed once, kept."],
-  ["Assistant", "reads all of it over MCP, with no GPS or identifiers, and can only propose a change."],
-  ["You", "keep all of it, part of it or nothing, with a note the assistant reads next time."],
-  ["Watch and calendar", "the approved plan goes out as .fit workouts and .ics events; the next workout comes back to the inbox."],
+  ["Assistant", "reads summaries over MCP (no GPS, identifiers or original files) and can only propose a change."],
+  ["You", "keep all of it, part of it or nothing, with a note the assistant can read with get_proposal."],
+  ["Watch and calendar", "you download the approved plan as .fit workouts and .ics events; you put the next recorded workout in the inbox."],
 ];
 
 const STEPS = [
@@ -25,7 +25,7 @@ const STEPS = [
     text: "Best efforts with their rank, the heart-rate spike and GPS jump left out of the analysis, the route. The Apple Health run shows cardiac drift.",
     actions: [["open:latest", "Open the newest workouts"]] },
   { id: "feel", title: "Say how it felt",
-    text: "Rate the effort from 1 to 10 and add a note in the workout's detail. Your watch cannot record this; an assistant needs it most.",
+    text: "Rate the effort from 1 to 10 and add a note in the workout's detail.",
     actions: [["open:latest", "Open the newest workout"]] },
   { id: "gear", title: "Add your shoes",
     text: "In Settings, add a pair with a replacement limit and make it the default for running. New runs get it automatically.",
@@ -69,7 +69,7 @@ function transcript(result) {
 
 function renderTour() {
   $("#flow-panel").innerHTML = `<h2 id="flow-title">${escape(t("How it works"))}</h2><ol class="flow-list">${FLOW.map(([who, what]) => `<li><strong>${escape(t(who))}</strong><span>${escape(t(what))}</span></li>`).join("")}</ol>
-    <p class="option-note">${escape(t("Everything stays in one SQLite file. Memory between conversations is that file: every new chat reads the goal, the plan with its versions, your last decision and your note."))}</p>`;
+    <p class="option-note">${escape(t("Everything stays in one SQLite file. An assistant keeps nothing between chats: get_training_context gives it goal, plan and pending suggestions each time."))}</p>`;
   const done = STEPS.filter(isDone).length;
   const items = STEPS.map((step, index) => {
     const complete = isDone(step);

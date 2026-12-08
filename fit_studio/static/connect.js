@@ -17,7 +17,7 @@ const CLIENTS = [
     text: (s) => `claude mcp add fit-studio -- ${[s.command, ...s.args].map(quoteArg).join(" ")}` },
   { id: "codex", name: "Codex CLI", where: "Add to ~/.codex/config.toml:",
     text: (s) => `[mcp_servers.fit-studio]\ncommand = ${tomlString(s.command)}\nargs = [${s.args.map(tomlString).join(", ")}]` },
-  { id: "opencode", name: "OpenCode", where: "Add to opencode.json (project) or ~/.config/opencode/opencode.json. Works with any model OpenCode reaches, OpenRouter included.",
+  { id: "opencode", name: "OpenCode", where: "Add to opencode.json (project) or ~/.config/opencode/opencode.json. The model must support tool calls.",
     text: (s) => json({ $schema: "https://opencode.ai/config.json", mcp: { "fit-studio": { type: "local", command: [s.command, ...s.args], enabled: true } } }) },
   { id: "gemini", name: "Gemini CLI", where: "Add to ~/.gemini/settings.json:",
     text: (s) => json({ mcpServers: { "fit-studio": { command: s.command, args: s.args } } }) },
@@ -75,9 +75,9 @@ function renderConnect() {
       <p class="option-note">${escape(t("Open WebUI in Docker: use host.docker.internal instead of 127.0.0.1 (Admin settings → External tools → MCP, Streamable HTTP, Bearer key)."))}</p>`;
   } else {
     const http = info.http;
-    body = `<p>${escape(t("Simplest, every plan: copy the context pack (Export page) and paste it into a chat. ChatGPT reads it; it cannot propose changes here, and you copy any change into the plan yourself."))}</p>
+    body = `<p>${escape(t("Without a connector: copy the context pack (Export page) and paste it into a chat. ChatGPT reads it; it cannot propose changes here, and you copy any change into the plan yourself."))}</p>
       <details class="connect-advanced"><summary>${escape(t("Advanced: connect ChatGPT directly"))}</summary>
-      <p class="option-note">${escape(t("ChatGPT connects only to servers on the internet (HTTPS), on paid plans, as a custom connector or app; the menu has changed name more than once. FIT Studio stays on this computer, so you need a tunnel that you start and stop yourself:"))}</p>
+      <p class="option-note">${escape(t("ChatGPT connects only to servers on the internet (HTTPS), as a custom connector, on plans that allow it. FIT Studio stays on this computer, so you need a tunnel that you start and stop yourself:"))}</p>
       <ol class="connect-steps">
         <li>${escape(t("Start the HTTP server here (read only is a good idea)."))}</li>
         <li>${escape(t("Run a tunnel to it, for example:"))}${codeBlock(`cloudflared tunnel --url http://127.0.0.1:${http.port}`, "Tunnel command")}</li>

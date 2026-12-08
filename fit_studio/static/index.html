@@ -50,7 +50,7 @@
   </defs></svg>
 
   <aside class="sidebar">
-    <a class="brand" href="/" aria-label="FIT Studio, home"><span class="brand-mark"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="m7 28 8-16 6 11 4-7 4 8"/><circle cx="32.5" cy="29.5" r="3.5"/></svg></span><span class="brand-name">FIT Studio<i>.</i><small>Your training, your call</small></span></a>
+    <a class="brand" href="/" aria-label="FIT Studio, home"><span class="brand-mark"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="m7 28 8-16 6 11 4-7 4 8"/><circle cx="32.5" cy="29.5" r="3.5"/></svg></span><span class="brand-name">FIT Studio<i>.</i><small>Local workout library</small></span></a>
 
     <nav aria-label="Main navigation">
       <button class="nav-item" id="nav-tour" hidden><svg><use href="#i-flag"/></svg>Tour</button>
@@ -156,7 +156,7 @@
       </section>
 
       <section id="tour-view" hidden>
-        <div class="page-heading"><div><span class="page-index">(00) Sandbox</span><h1>Guided tour</h1><p class="page-description">A practice library with synthetic data, separate from your real one. Try every step; nothing here can reach your own training. <mark class="marker">Start over any time with --sandbox --reset.</mark></p></div></div>
+        <div class="page-heading"><div><span class="page-index">(00) Sandbox</span><h1>Guided tour</h1><p class="page-description">A practice library with synthetic data, separate from your real one. It has its own folder; your real library is not opened. <mark class="marker">Start over any time with --sandbox --reset.</mark></p></div></div>
         <section class="panel" id="flow-panel" aria-labelledby="flow-title"></section>
         <section class="panel" id="tour-panel" aria-labelledby="tour-title"></section>
       </section>
@@ -182,7 +182,7 @@
         <section class="panel" id="training-plan-panel" aria-labelledby="plan-title"></section>
         <section class="panel" id="assistant-panel" aria-labelledby="assistant-title">
           <h2 id="assistant-title">Connect an assistant (MCP)</h2>
-          <p>Claude, ChatGPT, Codex, OpenCode, Gemini, LM Studio or any MCP client, with any model, OpenRouter and local models included. The assistant can read your workouts, goal and plan, and propose changes. GPS coordinates and known identifiers are left out. Only connect assistants you trust with your training data.</p>
+          <p>Claude, ChatGPT, Codex, OpenCode, Gemini, LM Studio or any MCP client, with a model that supports tool calls. The assistant can read your workouts, goal and plan, and propose changes. GPS coordinates and known identifiers are left out. Only connect assistants you trust with your training data.</p>
           <div id="connect-body" class="connect-body"></div>
           <div id="assistant-activity" class="assistant-activity" aria-live="polite"></div>
         </section>

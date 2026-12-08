@@ -1,6 +1,6 @@
 # <img src="docs/logo.svg" alt="" width="44" align="absmiddle"> FIT Studio
 
-**Your training history on your own computer. Your AI assistant can read it and suggest changes to your plan. Nothing changes until you approve.**
+**A local library of your workouts. An AI assistant reads it over MCP and proposes plan changes; you approve or reject each one.**
 
 <img src="docs/approval.gif" alt="Reviewing an assistant's suggestion: keep one change, write a note for the assistant, approve" width="960">
 
@@ -8,7 +8,7 @@
 
 FIT Studio imports FIT, GPX, TCX and JSON workout files, a whole Strava export or an Apple Health export, into a local library, and picks up new files from an inbox folder by itself. It shows each session's data and splits, keeps your goal, your training plan and a training diary, and compares the plan with what you actually did. An AI assistant such as Claude Desktop connects over [MCP](https://modelcontextprotocol.io); a chat without MCP can get the same picture from a context pack you copy. It can read all of this, but it cannot edit it: it can only **propose** a change, with a reason and the workouts it is based on. You review the before/after, keep all of it or only some changes, leave a note the assistant can read, and approve or reject. Every accepted change is kept as a new version.
 
-## Try it in two minutes
+## Try it
 
 You need **Python 3.11 or later** ([python.org](https://www.python.org/downloads/)). Download the repository (**Code → Download ZIP**) and extract it, then:
 
@@ -43,10 +43,10 @@ Double-click **`sandbox.command`** (macOS) or **`sandbox.bat`** (Windows), or ru
 - **Library.** Import FIT, GPX, TCX, JSON or JSONL files, whole folders, the ZIP of a Strava bulk export or of an Apple Health export. The original files are stored byte for byte next to the parsed data. Re-importing the same file does nothing. Search covers your notes; filter by sport, dates, distance or rated sessions.
 - **Inbox folder.** FIT Studio watches `~/FIT Studio Inbox` while it runs (`Inbox` inside the library folder when you use `--data-dir`): drop a file, a ZIP or an unzipped Apple Health export there and it is imported within seconds, with a notice when it holds a new personal best. Files stay where they are and are read once, also across restarts. Choose another folder, or turn it off, in **Settings**.
 - **Apple Health.** The `export.zip` from the Health app (or its unzipped folder): every workout with heart rate, distance, power, pauses and the GPS route, read as a stream so a multi-gigabyte export works on a laptop.
-- **Workout detail.** Heart rate, pace or speed and power over time, laps, the route drawn from the GPS track (no map service is contacted) and data-quality notes. Missing values stay missing; they are never filled in.
+- **Workout detail.** Heart rate, pace or speed and power over time, laps, the route drawn from the GPS track (no map service is contacted) and data-quality notes. Gaps in the recording are left empty.
 - **Measurement errors left out.** Heart-rate spikes (a strap losing contact, a wrist sensor locking onto cadence) and GPS distance jumps are left out of zones, best efforts and drift, and the detail says how many. The stored data is not changed.
-- **Best efforts and cardiac drift.** Each workout shows its fastest 1 km, mile, 5 km… with their rank in your library, and, for steady runs and rides of 40 minutes or more, aerobic decoupling: how much the pace (or power) per heartbeat fell from the first half to the second. Under 5% is steady aerobic work.
-- **How it felt.** Rate each workout's effort from 1 to 10 and add a note: legs, sleep, weather, pain. Your watch cannot record this, and it is often what an assistant needs most. Weekly totals add an effort load (effort × minutes).
+- **Best efforts and cardiac drift.** Each workout shows its fastest 1 km, mile, 5 km… with their rank in your library, and, for steady runs and rides of 40 minutes or more, aerobic decoupling: how much the pace (or power) per heartbeat fell from the first half to the second.
+- **How it felt.** Rate each workout's effort from 1 to 10 and add a note: legs, sleep, weather, pain. Weekly totals add an effort load (effort × minutes).
 - **Splits your way.** 1 km splits are saved at import. You can also show 400 m, 1 mile, 5 km, every 5 minutes or any length you type. They are calculated from the recorded samples when you ask; the saved data does not change.
 - **Heart-rate zones.** Enter your maximum heart rate once and each workout shows time in five zones (below 65%, 65–80%, 80–88%, 88–95%, 95% and above of your maximum), counting active time only.
 - **Progress.** Personal bests found inside any run (fastest 1 km, mile, 5 km, 10 km, half and full marathon), best cycling power from 5 seconds to an hour, and an aerobic-efficiency trend: speed per heartbeat on steady runs, easy runs only once you set a maximum heart rate.
@@ -68,7 +68,7 @@ Double-click **`sandbox.command`** (macOS) or **`sandbox.bat`** (Windows), or ru
 
 ## Connect your AI assistant (MCP)
 
-The **Plan** page shows the exact configuration for your computer and your client, with a copy button: **Claude Desktop, Claude Code, Codex CLI, OpenCode, Gemini CLI, Cursor, VS Code, LM Studio**, and any other client that starts a local MCP server (Cline, Windsurf, Goose…). The model is up to your client: Claude, GPT, Gemini, a model through OpenRouter, or a local one in LM Studio or Ollama, as long as it supports tool calls. For Claude Desktop it looks like this:
+The **Plan** page shows the exact configuration for your computer and your client, with a copy button: **Claude Desktop, Claude Code, Codex CLI, OpenCode, Gemini CLI, Cursor, VS Code, LM Studio**, and any other client that starts a local MCP server. The model must support tool calls. For Claude Desktop it looks like this:
 
 ```json
 {
@@ -89,7 +89,7 @@ With pipx the command is `fit-studio` and the arguments are `["--mcp"]`. OpenCod
 
 **Clients that take a URL** (Open WebUI and others): on the Plan page choose **By URL** and **Start the HTTP server** (it starts again with FIT Studio until you stop it), or run `fit-studio --mcp-http`. It listens on `127.0.0.1:8767` and every request needs the library's token, as `Authorization: Bearer <token>` or inside the address (`http://127.0.0.1:8767/<token>/mcp`). **New token** locks out every client that has the old one.
 
-**ChatGPT** connects only to servers on the internet. The simple way, on any plan: copy the **context pack** (Export page) into the chat; ChatGPT reads it, and you carry any change into the plan yourself. The direct way, on paid plans: start MCP over HTTP (read-only is a good idea), open a tunnel to it yourself (for example `cloudflared tunnel --url http://127.0.0.1:8767`) and add the tunnel's address with the token path as a custom MCP connector. While the tunnel runs, anyone with that address can read your training summaries; stop it and make a new token when you are done.
+**ChatGPT** connects only to servers on the internet. Without a connector: copy the **context pack** (Export page) into the chat; ChatGPT reads it, and you carry any change into the plan yourself. With a custom MCP connector, where your ChatGPT plan allows it: start MCP over HTTP (read-only is a good idea), open a tunnel to it yourself (for example `cloudflared tunnel --url http://127.0.0.1:8767`) and add the tunnel's address with the token path as a custom MCP connector. While the tunnel runs, anyone with that address can read your training summaries; stop it and make a new token when you are done.
 
 | Tool | What the assistant gets |
 | --- | --- |
@@ -167,9 +167,9 @@ Splits are 1,000 m plus the final remainder, timed from cumulative distance and 
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
-The tests use synthetic data only. They cover imports (FIT, GPX, TCX, ZIP, Apple Health), splits of any length, heart-rate zones, effort ratings, personal bests and efficiency, calendar and FIT workout files, persistence, backup and restore (including upgrading older backups), the approval rules, restoring versions, plan adherence, the context pack, the inbox folder, data cleaning, cardiac drift, training load, gear, comparisons, structured workouts read back from the `.fit` file, the diary, the sandbox and its example assistant, and real MCP clients over stdio and over HTTP (token in a header or in the URL, refused without it). CI runs them on Linux, macOS and Windows, and checks the three launchers and the pipx install.
+191 tests, synthetic data only. They cover imports (FIT, GPX, TCX, ZIP, Apple Health), splits of any length, heart-rate zones, effort ratings, personal bests and efficiency, calendar and FIT workout files, persistence, backup and restore (including upgrading older backups), the approval rules, restoring versions, plan adherence, the context pack, the inbox folder, data cleaning, cardiac drift, training load, gear, comparisons, structured workouts read back from the `.fit` file, the diary, the sandbox and its example assistant, and real MCP clients over stdio and over HTTP (token in a header or in the URL, refused without it). CI runs them on Linux, macOS and Windows, and checks the three launchers and the pipx install.
 
-Browser tests drive the real page in headless Chromium (console errors, Content-Security-Policy violations, a 375 px phone screen, basic accessibility: names for every control, image alternatives, unique ids), and the code is checked with ruff and mypy:
+15 browser tests drive the real page in headless Chromium (console errors, Content-Security-Policy violations, a 375 px phone screen, basic accessibility: names for every control, image alternatives, unique ids), and the code is checked with ruff and mypy:
 
 ```bash
 .venv/bin/python -m pip install playwright && .venv/bin/python -m playwright install chromium
@@ -177,7 +177,7 @@ Browser tests drive the real page in headless Chromium (console errors, Content-
 .venv/bin/ruff check fit_studio tests e2e scripts run.py && .venv/bin/mypy
 ```
 
-`scripts/benchmark.py` builds a synthetic library and times the import and the main pages. With 5,000 workouts of one hour each (373 MB), importing takes about 11 ms per workout and every page reads in under 50 ms on an Apple-silicon laptop.
+`scripts/benchmark.py` builds a synthetic library and times the import and the main pages. With 5,000 workouts of one hour each (373 MB), importing takes 11.6 ms per workout, the library page 37 ms and personal bests 158 ms from cache (25 s once, in the background, for a library from before 3.1), on an Apple-silicon laptop.
 
 ## License
 
