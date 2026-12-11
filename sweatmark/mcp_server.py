@@ -9,12 +9,14 @@ as the dashboard, so only connect clients you trust with your training data.
 """
 from __future__ import annotations
 
+import contextvars
 import functools
 import os
 import re
 from pathlib import Path
 
-from mcp.server.fastmcp import Context, FastMCP
+from mcp.server.mcpserver import Context, MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 
 from .context import ContextError, TrainingContext
 from .diary import ANSWER_STATUSES, Diary
@@ -54,24 +56,33 @@ The athlete keeps or dismisses it and writes the conclusion. Do not repeat a dis
 Missing values are null and mean unknown, never zero. This is not medical advice."""
 
 
-def build_server(data_dir: Path | str | None = None, read_only: bool | None = None) -> FastMCP:
+def build_server(data_dir: Path | str | None = None, read_only: bool | None = None) -> MCPServer:
     store = LibraryStore(data_dir)
     context = TrainingContext(store)
     diary = Diary(store)
     training = Training(store, context)
     if read_only is None:
         read_only = os.environ.get("SWEATMARK_MCP_READ_ONLY") == "1"
-    server = FastMCP("sweatmark", instructions=INSTRUCTIONS, log_level="WARNING")
+    server = MCPServer("sweatmark", instructions=INSTRUCTIONS, log_level="WARNING", middleware=[_remember_client])
     server._fit_store = store  # type: ignore[attr-defined]  # for the HTTP transport (mcp_http.py)
 
     def tool(function):
-        """Register a tool and record each call (name and arguments, not results) for the dashboard."""
+        """Register a tool and record each call (name and arguments, not results) for the dashboard.
+
+        mcp 2 shows the model only "Error executing tool" for exceptions other than
+        ToolError, so anticipated failures (ValueError, LookupError, PermissionError)
+        become ToolError and keep their message.
+        """
         @functools.wraps(function)
         def logged(*args, **kwargs):
             try:
                 return function(*args, **kwargs)
+            except ToolError:
+                raise
+            except (ValueError, LookupError, PermissionError) as error:
+                raise ToolError(str(error)) from error
             finally:
-                store.log_activity(_client(server), function.__name__, _describe(kwargs))
+                store.log_activity(_CLIENT.get(), function.__name__, _describe(kwargs))
         return server.tool()(logged)
 
     @tool
@@ -383,11 +394,24 @@ def _proposal_brief(proposal: dict) -> dict:
     return {key: proposal.get(key) for key in keys}
 
 
-def _client(server: FastMCP) -> str:
+_CLIENT: contextvars.ContextVar[str] = contextvars.ContextVar("sweatmark_mcp_client", default="unknown client")
+
+
+def _client_name(request_context) -> str | None:
+    """The name the client gave: at initialize (2025-11-25) or in each request's _meta (2026-07-28)."""
     try:
-        return server.get_context().session.client_params.clientInfo.name or "unknown client"
+        return request_context.session.client_params.client_info.name or None
     except (AttributeError, LookupError, ValueError):
-        return "unknown client"
+        return None
+
+
+async def _remember_client(ctx, call_next):
+    """Middleware: keep the calling client's name for the activity log of this request."""
+    token = _CLIENT.set(_client_name(ctx) or "unknown client")
+    try:
+        return await call_next(ctx)
+    finally:
+        _CLIENT.reset(token)
 
 
 def _describe(arguments: dict) -> str:
@@ -408,8 +432,8 @@ def _describe(arguments: dict) -> str:
 
 def _author(ctx: Context | None) -> str:
     try:
-        client = ctx.session.client_params.clientInfo.name  # type: ignore[union-attr]
-    except (AttributeError, ValueError):  # no client, or called outside a request
+        client = _client_name(ctx.request_context) if ctx is not None else None
+    except (AttributeError, LookupError, ValueError, RuntimeError):  # no client, or called outside a request
         client = None
     return f"assistant via MCP ({client})" if client else "assistant via MCP"
 

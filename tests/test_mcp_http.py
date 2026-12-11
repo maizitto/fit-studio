@@ -12,7 +12,7 @@ import urllib.request
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-import httpx  # noqa: E402
+import httpx2  # noqa: E402
 from mcp import ClientSession  # noqa: E402
 from mcp.client.streamable_http import streamable_http_client  # noqa: E402
 
@@ -46,8 +46,8 @@ class HttpMcpTests(unittest.TestCase):
 
     def tools(self, url, headers=None):
         async def run():
-            async with httpx.AsyncClient(headers=headers or {}) as client, \
-                    streamable_http_client(url, http_client=client) as (read, write, _), ClientSession(read, write) as session:
+            async with httpx2.AsyncClient(headers=headers or {}) as client, \
+                    streamable_http_client(url, http_client=client) as (read, write), ClientSession(read, write) as session:
                 await session.initialize()
                 listed = await session.list_tools()
                 result = await session.call_tool("get_gear", {})

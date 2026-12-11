@@ -138,7 +138,7 @@ class McpFeelTests(unittest.TestCase):
 
         async def call(name, args):
             result = await server.call_tool(name, args)
-            content = result[0] if isinstance(result, tuple) else result
+            content = result.content
             return json.loads(content[0].text)
 
         detail = asyncio.run(call("get_workout", {"workout_id": workouts[0]["id"]}))

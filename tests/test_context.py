@@ -199,7 +199,7 @@ class McpStdio(unittest.IsolatedAsyncioTestCase):
 
             async def call(name, **arguments):
                 result = await session.call_tool(name, arguments)
-                self.assertFalse(result.isError, result.content)
+                self.assertFalse(result.is_error, result.content)
                 return json.loads(result.content[0].text)
 
             listed = await call("list_workouts", sport="running", limit=2)
@@ -245,7 +245,7 @@ class McpStdio(unittest.IsolatedAsyncioTestCase):
         server = build_server(folder.name)
         self.addCleanup(server._fit_store.close)
         result = await server.call_tool("get_training_context", {})
-        content = result[0] if isinstance(result, tuple) else result
+        content = result.content
         snapshot = json.loads(content[0].text)
         self.assertEqual([p["id"] for p in snapshot["pending"]], [second["id"]])
         [decision] = snapshot["recent_decisions"]

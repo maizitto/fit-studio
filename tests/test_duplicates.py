@@ -118,7 +118,7 @@ class ApiTests(unittest.TestCase):
 
         async def call(name, args):
             result = await server.call_tool(name, args)
-            content = result[0] if isinstance(result, tuple) else result
+            content = result.content
             return json.loads(content[0].text)
 
         listed = asyncio.run(call("list_workouts", {}))["workouts"]

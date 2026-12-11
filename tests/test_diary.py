@@ -167,7 +167,7 @@ class DiaryAnswerTests(unittest.TestCase):
 
         async def call(name, args):
             result = await server.call_tool(name, args)
-            content = result[0] if isinstance(result, tuple) else result
+            content = result.content
             return json.loads(content[0].text)
 
         saved = asyncio.run(call("answer_diary_question", {"question_id": self.question["id"], "answer": "Yes, by 12 s/km.",

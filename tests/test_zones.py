@@ -94,7 +94,7 @@ class McpZoneTests(unittest.IsolatedAsyncioTestCase):
 
         async def get():
             result = await server.call_tool("get_workout", {"workout_id": workout_id})
-            content = result[0] if isinstance(result, tuple) else result
+            content = result.content
             return json.loads(content[0].text)
 
         self.assertNotIn("hr_zones", await get())

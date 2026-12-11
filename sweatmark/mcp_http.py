@@ -82,10 +82,10 @@ def build_http_app(data_dir: Path | str | None, read_only: bool | None = None):
     from .mcp_server import build_server
 
     server = build_server(data_dir, read_only=read_only)
-    server.settings.transport_security = TransportSecuritySettings(enable_dns_rebinding_protection=False)
     store = server._fit_store  # type: ignore[attr-defined]
     ensure_token(store)
-    return TokenGate(server.streamable_http_app(), lambda: store.setting(TOKEN_KEY) or secrets.token_hex(32)), store
+    app = server.streamable_http_app(transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False))
+    return TokenGate(app, lambda: store.setting(TOKEN_KEY) or secrets.token_hex(32)), store
 
 
 class HttpMcp:
