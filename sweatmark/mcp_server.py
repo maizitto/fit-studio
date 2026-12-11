@@ -71,18 +71,20 @@ def build_server(data_dir: Path | str | None = None, read_only: bool | None = No
 
         mcp 2 shows the model only "Error executing tool" for exceptions other than
         ToolError, so anticipated failures (ValueError, LookupError, PermissionError)
-        become ToolError and keep their message.
+        become ToolError and keep their message. mcp 2 also runs sync tools on worker
+        threads: the store lock serves one call at a time, as mcp 1 did on the event loop.
         """
         @functools.wraps(function)
         def logged(*args, **kwargs):
-            try:
-                return function(*args, **kwargs)
-            except ToolError:
-                raise
-            except (ValueError, LookupError, PermissionError) as error:
-                raise ToolError(str(error)) from error
-            finally:
-                store.log_activity(_CLIENT.get(), function.__name__, _describe(kwargs))
+            with store.lock:
+                try:
+                    return function(*args, **kwargs)
+                except ToolError:
+                    raise
+                except (ValueError, LookupError, PermissionError) as error:
+                    raise ToolError(str(error)) from error
+                finally:
+                    store.log_activity(_CLIENT.get(), function.__name__, _describe(kwargs))
         return server.tool()(logged)
 
     @tool
